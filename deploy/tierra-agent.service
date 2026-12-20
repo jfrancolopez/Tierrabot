@@ -1,0 +1,20 @@
+[Unit]
+Description=TierraBot read-only diagnostic bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tierra
+Group=tierra
+SupplementaryGroups=dialout
+EnvironmentFile=/etc/tierra/agent.env
+ExecStart=/opt/tierra/venv/bin/python /opt/tierra/agent.py --url ${URL} --device ${DEVICE} --key /etc/tierra/key
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

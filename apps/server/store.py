@@ -1,7 +1,8 @@
 import json
 import sqlite3
 from contextlib import closing
-from typing import Literal, Annotated
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 

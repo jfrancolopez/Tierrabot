@@ -1,0 +1,8 @@
+[Unit]
+Description=Pull trusted TierraBot release if idle
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tierrabot
+ExecStart=/bin/bash deploy/update.sh

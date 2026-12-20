@@ -22,6 +22,15 @@ type Entry = {
   clearance: number | null;
 };
 type State = {
+  connected: number | null;
+  sampled: number;
+  age: number | null;
+  sample: {
+    build: string;
+    timestamp: number;
+    ranges: (number | null)[];
+    open: boolean[];
+  } | null;
   mode: string;
   ticket: string;
   epoch: string;
@@ -246,8 +255,10 @@ function Teach({ s, send }: { s: State; send: Send }) {
     if (
       tap.current.label === label &&
       performance.now() - tap.current.time < 450
-    )
+    ) {
+      if (label === "Stuck" || label === "Bucket full") send("stop");
       return;
+    }
     tap.current = { label, time: performance.now() };
     send("event", { id: crypto.randomUUID(), label, ...extra });
   }
@@ -483,7 +494,7 @@ function Drive({ s, send }: { s: State; send: Send }) {
             step="5"
             value={cap}
             onChange={(e) => {
-              if (s.moving) cancel();
+              if (s.moving || active.current) cancel();
               setCap(+e.target.value);
             }}
           />
@@ -552,6 +563,9 @@ function Drive({ s, send }: { s: State; send: Send }) {
             </select>
           </label>
           <pre>
+            Simulated range sample{" "}
+            {new Date(s.sampled * 1000).toLocaleTimeString()}
+            {"\n"}
             Truth (m, rad) {JSON.stringify(s.truth)}
             {"\n"}
             {JSON.stringify(s.last, null, 2)}
@@ -574,6 +588,40 @@ function Drive({ s, send }: { s: State; send: Send }) {
     </main>
   );
 }
+function Bench({ s }: { s: State }) {
+  const t = s.sample;
+  return (
+    <section className="login">
+      <h1>BENCH · Read only</h1>
+      <strong>
+        {s.mode === "emulation" ? "Synthetic PTY" : "USB diagnostics"} · outputs
+        disabled
+      </strong>
+      <p>
+        Protocol v1 ·{" "}
+        {s.connected === null
+          ? "Agent offline"
+          : `Connected ${s.connected.toFixed(1)} s`}
+      </p>
+      <p>Sample age {s.age === null ? "—" : `${s.age.toFixed(2)} s`}</p>
+      {!t ? (
+        <h2>Stale / unavailable</h2>
+      ) : (
+        <>
+          <h2>{t.build}</h2>
+          <p>Received {new Date(t.timestamp * 1000).toLocaleTimeString()}</p>
+          {t.ranges.map((d, i) => (
+            <section key={i}>
+              <h2>Front {i ? "right" : "left"}</h2>
+              <p>{d === null ? "Timeout / invalid" : `${d} cm`}</p>
+              <p>Switch: {t.open[i] ? "FAULT · open" : "closed"}</p>
+            </section>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
 function App() {
   const [s, set] = useState<State | null>(null),
     [notice, tell] = useState(""),
@@ -583,12 +631,14 @@ function App() {
     seq = useRef(0),
     state = useRef<State | null>(null);
   function connect(key: string) {
+    link.current?.close();
     const u = new URL("/ws", location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const w = new WebSocket(u);
     link.current = w;
-    w.onopen = () => w.send(JSON.stringify({ v: 1, key }));
+    w.onopen = () => w.send(JSON.stringify({ v: 1, type: "hello", key }));
     w.onmessage = (e) => {
+      if (link.current !== w) return;
       const msg = JSON.parse(e.data);
       if (msg.type === "telemetry") {
         last.current = performance.now();
@@ -666,7 +716,7 @@ function App() {
       ) : s.mode === "simulation" ? (
         <Drive s={s} send={send} />
       ) : (
-        <section>BENCH · Read only</section>
+        <Bench s={s} />
       )}
     </>
   );

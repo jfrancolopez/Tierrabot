@@ -1,9 +1,13 @@
-import json, time, sqlite3
+import json
+import sqlite3
 from pathlib import Path
+
 import pytest
-from websockets.sync.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import connect
+
 from apps.server.sim import Sim
+
 from .conftest import serving
 
 
@@ -31,7 +35,7 @@ class Client:
     def __init__(self, server):
         url, key = server
         self.ws = connect(url.replace("http", "ws") + "/ws", origin=url)
-        self.ws.send(json.dumps(dict(v=1, key=key)))
+        self.ws.send(json.dumps(dict(v=1, type="hello", key=key)))
         self.seq = 0
         self.read()
 
@@ -78,6 +82,39 @@ def test_authority(server):
     for _ in range(8):
         s = b.read()
     assert not s["taken"] and not s["moving"]
+    b.ws.close()
+
+
+def test_update_gate(server, tmp_path):
+    a = Client(server)
+    a.send("take")
+    (tmp_path / "maintenance").touch()
+    assert a.send("arm") == "Maintenance lock"
+    a.send("release")
+    a.read()
+    assert a.send("take") == "Maintenance lock"
+    a.ws.close()
+
+
+def test_expired_and_reconnect(server):
+    a = Client(server)
+    a.send("take")
+    a.send("arm")
+    old = a.s
+    for _ in range(6):
+        a.read()
+    assert a.send("motion", ticket=old["ticket"]) == "Expired"
+    assert (
+        a.send("event", ticket=old["ticket"], label="Emptied", id="late-label")
+        == "Expired"
+    )
+    assert a.send("motion", v=2) == "Rejected or write failed"
+    assert a.send("motion", cap=float("nan")) == "Rejected or write failed"
+    assert a.read()["events"] == []
+    a.ws.close()
+    b = Client(server)
+    assert b.send("arm", epoch=old["epoch"]).startswith("Duplicate")
+    assert not b.read()["armed"]
     b.ws.close()
 
 

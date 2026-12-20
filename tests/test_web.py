@@ -1,5 +1,5 @@
 import pytest
-from playwright.sync_api import sync_playwright, expect, Error
+from playwright.sync_api import Error, expect, sync_playwright
 
 
 def login(page, server):
@@ -51,6 +51,18 @@ def test_drive(server, engine, mobile):
         p.keyboard.up("ArrowUp")
         p.keyboard.press("Space")
         expect(button("Arm")).to_be_visible()
+        if mobile:
+            button("Arm").tap()
+            expect(button("forward")).to_be_enabled()
+            p.keyboard.down("w")
+            expect(p.locator(".console small")).to_have_text("forward")
+            button("Bucket full").tap()
+            p.keyboard.up("w")
+            expect(button("Arm")).to_be_visible()
+            expect(p.get_by_text("Latest · Bucket full")).to_be_visible()
+            button("Undo label").tap()
+            expect(p.get_by_text("Latest · Undo")).to_be_visible()
+            expect(button("forward")).to_be_disabled()
         button("＋ Marker").click()
         p.get_by_text("Map tools", exact=False).click()
         button("Save rectangle & marks").click()

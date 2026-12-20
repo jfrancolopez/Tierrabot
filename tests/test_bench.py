@@ -1,0 +1,164 @@
+import asyncio
+import json
+import re
+from contextlib import suppress
+from pathlib import Path
+
+import pytest
+from playwright.async_api import async_playwright, expect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.sync.client import connect
+
+from robot.agent.agent import decode, frame, run
+
+from .conftest import serving
+from .emulate import Fixture
+from .test_sim import Client
+
+
+def test_wiring():
+    pins = json.loads(Path("protocol/uno.json").read_text())
+    code = Path("robot/firmware/src/main.cpp").read_text()
+    bench = Path("docs/hardware/01-bench.md").read_text()
+    used = []
+    for name in ("trig", "echo", "bumper", "left", "right"):
+        actual = re.search(rf"{name}\[\] = \{{([^}}]+)\}}", code)[1]
+        assert actual.split(", ") == list(map(str, pins[name]))
+        used += pins[name]
+    used += pins["serial"] + pins["spare"]
+    assert len(set(used)) == len(used) == 20
+    for k in ("trig", "echo"):
+        a, b = pins[k]
+        assert f"| {k.upper()} | D{a} | D{b} |" in bench
+    for side in ("left", "right"):
+        a, b, en = pins[side]
+        assert f"D{a} / D{b} | {side.title()} RPWM / LPWM" in bench
+        assert f"D{en} | {side.title()} board" in bench
+    for side, pin in zip(("left", "right"), pins["bumper"]):
+        assert f"{side} nc to {pin.lower()}" in bench.lower()
+
+
+def test_serial():
+    assert frame("123456789") == b"123456789*29B1\n"
+    for raw in [b"T1,bad*1234\n", b"\xff", frame("a" * 70)]:
+        with pytest.raises(ValueError):
+            decode(raw)
+
+
+def test_native_firmware(tmp_path):
+    import subprocess
+
+    exe = tmp_path / "diagnostic"
+    subprocess.run(
+        [
+            "g++",
+            "-std=c++17",
+            "-Itests/native",
+            "-DARDUINO_AVR_UNO",
+            "-DTIERRA_DIAGNOSTIC",
+            "tests/native/firmware.cpp",
+            "-o",
+            exe,
+        ],
+        check=True,
+    )
+    bad = (
+        b"R1,11111111*BAD!\n" + frame("arm") + frame("motion") + frame("R1," + "a" * 80)
+    )
+    out = subprocess.check_output([exe], input=bad + frame("R1,abcd1234"))
+    assert out == frame("T1,abcd1234,uno-r3-d1,30,-1,0,1")
+
+
+def test_modes(server, tmp_path):
+    with pytest.raises(InvalidStatus):
+        connect(server[0].replace("http", "ws") + "/robot")
+    with serving(tmp_path, "bench") as bench:
+        a = Client(bench)
+        assert a.s["sample"] is None and a.s["mode"] == "bench"
+        for op in ("arm", "take", "motion", "renew"):
+            assert a.send(op) == "Read-only BENCH"
+        a.ws.close()
+        with connect(bench[0].replace("http", "ws") + "/robot") as ws:
+            ws.send(json.dumps({"v": 1, "type": "hello", "key": bench[1]}))
+            with pytest.raises(ConnectionClosed):
+                ws.recv(timeout=1)
+
+
+async def dashboard(server, key):
+    fixture = Fixture()
+    url = server[0].replace("http", "ws") + "/robot"
+    task = asyncio.create_task(run(url, fixture.device, key, True))
+    try:
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            p = await browser.new_page()
+            await p.goto(server[0])
+            await p.get_by_label("Access key").fill(server[1])
+            await p.get_by_text("Connect", exact=True).click()
+            live = p.get_by_text("60 cm", exact=True)
+            stale = p.get_by_text("Stale / unavailable")
+            await expect(live).to_be_visible()
+            await expect(p.get_by_text("Arm", exact=True)).to_have_count(0)
+            fixture.behavior = "fault"
+            await expect(p.get_by_text("Timeout / invalid")).to_be_visible()
+            await expect(p.get_by_text("FAULT · open")).to_be_visible()
+            for behavior in ("bad", "silent", "replay"):
+                fixture.behavior = behavior
+                await expect(stale).to_be_visible()
+                await expect(live).not_to_be_visible()
+                fixture.behavior = "ok"
+                await expect(live).to_be_visible()
+            task.cancel()
+            await expect(stale).to_be_visible()
+            await browser.close()
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        fixture.close()
+
+
+def test_pty_dashboard(tmp_path):
+    with serving(tmp_path, "emulation") as server:
+        asyncio.run(dashboard(server, (tmp_path / "robot").read_text().strip()))
+
+
+def test_trusted_wss(tmp_path):
+    import ssl
+
+    with serving(tmp_path, "bench", tls=True) as (url, operator):
+        base = url.replace("https:", "wss:")
+        with pytest.raises(ssl.SSLCertVerificationError):
+            connect(base + "/robot")
+        ctx = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+        with (
+            connect(base + "/robot", ssl=ctx) as device,
+            connect(base + "/ws", ssl=ctx, origin=url) as web,
+        ):
+            device.send(
+                json.dumps(
+                    dict(
+                        v=1, type="hello", key=(tmp_path / "robot").read_text().strip()
+                    )
+                )
+            )
+            msg = json.loads(device.recv(timeout=2))
+            assert msg["read_only"] and msg["mode"] == "bench"
+            device.send(
+                json.dumps(
+                    dict(
+                        v=1,
+                        type="telemetry",
+                        ticket=msg["ticket"],
+                        ranges=[32, None],
+                        open=[False, True],
+                        build="uno-r3-d1",
+                    )
+                )
+            )
+            web.send(json.dumps(dict(v=1, type="hello", key=operator)))
+            assert json.loads(web.recv(timeout=2))["sample"]["ranges"] == [32, None]
+            device.recv(timeout=2)
+            device.send(json.dumps(dict(v=1, type="arm")))
+            with pytest.raises(ConnectionClosed):
+                device.recv(timeout=2)

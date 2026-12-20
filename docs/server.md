@@ -87,3 +87,17 @@ sudo docker compose ps
 ```
 
 Check health, login and saved map before re-opening access. Never resume a mission on startup.
+
+6. **Optional release timer — blocked until published, reviewed and Docker-tested.** Hosted main build targets amd64; use source builds elsewhere. Requires a dedicated root-owned reviewed checkout at `/opt/tierrabot` (including deploy scripts and `.env`, not writable by others), sqlite3, curl, python3, flock and Docker. Never run a PR checkout on the host. Use a read-only packages credential via `sudo docker login ghcr.io` if private. Bootstrap while offline for control, after backup, substituting the digest from the trusted job summary:
+
+```sh
+read -rp 'Reviewed ghcr.io/...@sha256:...: ' IMAGE
+sudo docker pull "$IMAGE"
+sudo env TIERRA_IMAGE="$IMAGE" docker compose up -d --no-build --wait
+sudo install -m644 deploy/tierra-update.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now tierra-update.timer
+sudo systemctl list-timers tierra-update.timer
+```
+
+Expect an hourly check. The host locks concurrent jobs, requires a GHCR rollback digest, sets a shared maintenance file blocking claims, arms and new agent sessions, then defers unless idle health is confirmed. Disconnect the agent and release control to allow updates. No incoming webhook. The script backs up the simulation DB, recreates from a digest, checks health and mode, restores on failure. A remaining `data/maintenance` after failure means investigate and verify compatible data and service before clearing manually. Inspect `sudo journalctl -u tierra-update`. For manual rollback stop timer (`sudo systemctl disable --now tierra-update.timer`), preserve current data, release clients and run `sudo bash deploy/update.sh rollback` from root with known good idle health. This replaces data with the previous snapshot. For unknown health use offline procedure above. Avoid bare `compose up` on managed hosts; use the reviewed digest. Firmware and Pi artifacts are explicit manual updates only.

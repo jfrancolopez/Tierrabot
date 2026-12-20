@@ -1,12 +1,21 @@
-import asyncio, copy, json, os, secrets, sqlite3, time
+import asyncio
+import copy
+import json
+import os
+import secrets
+import sqlite3
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
-from .store import Strict, Map, Store, Name, Length
+
+from .bench import Bench
 from .sim import Sim, profile
+from .store import Length, Map, Name, Store, Strict
 
 clock = time.monotonic
 origin = os.getenv("ORIGIN", "http://127.0.0.1:8000")
@@ -33,6 +42,10 @@ operator = credential("operator")
 robot = credential("robot")
 if operator == robot:
     raise ValueError("separate keys required")
+
+
+def updating():
+    return (data / "maintenance").exists()
 
 
 class Command(Strict):
@@ -111,6 +124,9 @@ class Control:
         self.lap = 1
         self.cycle = 0
         self.valid = [None, None]
+        self.sampled = None
+        self.observed = None
+        self.update(self.start)
         self.last_seen = 0
 
     def stop(self, disarm=True):
@@ -127,9 +143,12 @@ class Control:
             self.owner = None
         if s.direction:
             s.advance(now)
-        for i, r in enumerate(s.ranges):
-            if r is not None:
-                self.valid[i] = (now, r)
+        if self.sampled is not s.ranges:
+            self.sampled = s.ranges
+            self.observed = time.time()
+            for i, r in enumerate(s.ranges):
+                if r is not None:
+                    self.valid[i] = (now, r)
 
     def snapshot(self, epoch):
         s = self.sim
@@ -142,6 +161,9 @@ class Control:
             truth=s.truth,
             trail=s.trail,
             ranges=s.ranges,
+            sampled=self.observed,
+            status=["ok" if r is not None else "unavailable" for r in s.ranges],
+            units="cm",
             result=s.result,
             last=s.last,
             active=s.active,
@@ -228,6 +250,8 @@ class Control:
             self.stop()
         if not fresh:
             return "Expired"
+        if op in ("take", "arm") and updating():
+            return "Maintenance lock"
         if op == "take" and not self.owner and not self.armed:
             self.owner = epoch
             self.last_seen = now
@@ -253,6 +277,7 @@ class Control:
                 return "Busy"
             else:
                 s.move(now, c.direction, c.cap, c.ms, c.hold)
+                s.last.update(epoch=epoch, seq=c.seq)
         elif op == "pickup":
             if not self.armed:
                 return "Arm first"
@@ -270,7 +295,7 @@ class Control:
             if (c.width, c.height) != (5, 6.6):
                 doc["source"] = "manual"
             await asyncio.to_thread(self.db.write, "map", doc)
-            self.maps[c.name] = doc
+            self.maps[c.name] = copy.deepcopy(doc)
             if self.owner == epoch:
                 self.doc = doc
             return "Saved"
@@ -288,6 +313,8 @@ class Control:
             self.doc = copy.deepcopy(doc)
             if op == "import":
                 self.doc["revision"] = 0
+                if (doc["width"], doc["height"]) != (5, 6.6):
+                    self.doc["source"] = "manual"
         elif op == "align":
             home = next(
                 (m for m in reversed(self.doc["marks"]) if m["kind"] == "home"), None
@@ -343,11 +370,18 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+bench = Bench()
 
 
 @app.get("/health")
-def health():
-    return {"mode": mode, "v": 1}
+async def health():
+    locked = updating()
+    idle = (
+        not (control.owner or control.armed or control.sim.direction)
+        if control
+        else bench.connected is None
+    )
+    return {"mode": mode, "v": 1, "maintenance": locked, "idle": idle}
 
 
 async def authenticate(ws, key):
@@ -356,6 +390,7 @@ async def authenticate(ws, key):
         msg = await asyncio.wait_for(ws.receive_json(), 5)
         if (
             isinstance(msg, dict)
+            and msg.get("type") == "hello"
             and msg.get("v") == 1
             and isinstance(msg.get("key"), str)
             and secrets.compare_digest(msg["key"].encode(), key.encode())
@@ -365,6 +400,18 @@ async def authenticate(ws, key):
         pass
     await ws.close(4401)
     return False
+
+
+@app.websocket("/robot")
+async def device(ws: WebSocket):
+    if control or "origin" in ws.headers:
+        await ws.close()
+        return
+    if await authenticate(ws, robot):
+        if updating():
+            await ws.close(4410)
+            return
+        await bench.stream(ws, mode)
 
 
 @app.websocket("/ws")
@@ -384,7 +431,7 @@ async def browser(ws: WebSocket):
             tickets[ticket] = (clock(), control.generation if control else 0)
             if len(tickets) > 6:
                 tickets.pop(next(iter(tickets)))
-            state = control.snapshot(epoch) if control else bench_state()
+            state = control.snapshot(epoch) if control else bench.state()
             await ws.send_json(
                 dict(
                     v=1,

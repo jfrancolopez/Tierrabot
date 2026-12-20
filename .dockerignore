@@ -10,3 +10,10 @@
 !protocol/
 !protocol/*.json
 !requirements.txt
+**/node_modules
+**/dist
+**/__pycache__
+**/.env*
+**/*.db*
+**/*.key
+**/*.pem
