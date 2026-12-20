@@ -1,0 +1,12 @@
+**
+!apps/
+!apps/server/
+!apps/server/*.py
+!apps/web/
+!apps/web/*.json
+!apps/web/index.html
+!apps/web/src/
+!apps/web/src/**
+!protocol/
+!protocol/*.json
+!requirements.txt

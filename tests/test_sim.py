@@ -1,0 +1,124 @@
+import json, time, sqlite3
+from pathlib import Path
+import pytest
+from websockets.sync.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from apps.server.sim import Sim
+from .conftest import serving
+
+
+def run(fault):
+    s = Sim()
+    s.fault = fault
+    s.move(0, "forward", 50, 500, False)
+    for n in range(101):
+        s.advance(n * 0.01)
+    assert not s.direction and s.last["applied_ms"] == 500
+    return s
+
+
+def test_sim():
+    a = run("slip")
+    b = run("blocked")
+    assert a.truth == run("slip").truth != a.pose == b.pose == run("normal").pose
+    assert b.truth == [1, 1, 0]
+    assert run("normal").ranges == [360, 360] or all(
+        359 <= r <= 361 for r in run("normal").ranges
+    )
+
+
+class Client:
+    def __init__(self, server):
+        url, key = server
+        self.ws = connect(url.replace("http", "ws") + "/ws", origin=url)
+        self.ws.send(json.dumps(dict(v=1, key=key)))
+        self.seq = 0
+        self.read()
+
+    def read(self, kind="telemetry"):
+        while True:
+            m = json.loads(self.ws.recv(timeout=2))
+            if m["type"] == "telemetry":
+                self.s = m
+            if m["type"] == kind or m["type"] == "fault":
+                return m
+
+    def send(self, op, **fields):
+        self.seq += 1
+        m = dict(
+            v=1, epoch=self.s["epoch"], ticket=self.s["ticket"], seq=self.seq, op=op
+        )
+        self.ws.send(json.dumps(m | fields))
+        return self.read("ack")["result"]
+
+
+def test_authority(server):
+    url, key = server
+    with pytest.raises(InvalidStatus):
+        connect(url.replace("http", "ws") + "/ws", origin="https://example.invalid")
+    with pytest.raises(ConnectionClosed):
+        Client((url, "bad"))
+    a, b = Client(server), Client(server)
+    assert a.send("take") == a.send("arm") == "OK"
+    assert a.send("motion", ms=500) == "OK"
+    assert a.send("motion") == "Busy"
+    assert a.send("motion", seq=3).startswith("Duplicate")
+    assert b.send("take") == b.send("motion") == "Observer"
+    assert b.send("stop") == "Stopped"
+    assert a.send("motion") == "Expired"
+    assert not a.read()["armed"]
+    a.send("arm")
+    a.send("motion", hold=True)
+    for _ in range(5):
+        s = a.read()
+    assert not s["moving"] and s["result"] == "expired"
+    assert a.send("renew") == "Expired"
+    a.send("motion", hold=True)
+    a.ws.close()
+    for _ in range(8):
+        s = b.read()
+    assert not s["taken"] and not s["moving"]
+    b.ws.close()
+
+
+def test_persist(tmp_path):
+    with serving(tmp_path) as server:
+        a = Client(server)
+        a.send("take")
+        a.send("mark")
+        a.send("save", name="Field", width=3.0)
+        doc = a.read()["doc"]
+        assert doc["revision"] == 1 and doc["marks"]
+        assert "failed" in a.send("import", document=doc | {"width": -1})
+        assert a.send("import", document=doc) == "OK"
+        a.read()
+        for n, label in enumerate(json.loads(Path("tests/replay.json").read_text())):
+            if label == "Bucket full":
+                a.send("arm")
+                a.send("motion", hold=True)
+            fields = dict(id=f"fixture-{n}", label=label)
+            assert a.send("event", **fields) == "Recorded"
+            a.read()
+        assert not a.s["armed"] and not a.s["moving"]
+        assert a.send("event", **fields) == "Duplicate ignored"
+        a.read()
+        assert (
+            a.send("event", label="Undo", target="fixture-3", id="fixture-4")
+            == "Recorded"
+        )
+        assert a.send("event", label="Emptied", id="fixture-5") == "Recorded"
+        assert not a.read()["armed"]
+        a.ws.close()
+    with serving(tmp_path) as server:
+        a = Client(server)
+        assert len(a.s["events"]) == 6
+        a.send("take")
+        a.send("load", name="Field")
+        assert a.read()["doc"] == doc
+        with sqlite3.connect(tmp_path / "simulation.db") as db:
+            db.execute("DROP TABLE events")
+        a.send("arm")
+        a.send("motion", hold=True)
+        assert "failed" in a.send("event", label="Stuck", id="fixture-6")
+        assert not a.read()["armed"]
+        a.ws.close()

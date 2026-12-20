@@ -1,0 +1,6 @@
+-r ../requirements.in
+-r ../robot/agent/requirements.txt
+pytest
+httpx
+playwright
+ruff

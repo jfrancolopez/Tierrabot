@@ -1,0 +1,13 @@
+.venv/
+.env*
+!.env.example
+data/
+*.db*
+__pycache__/
+.pytest_cache/
+.pio/
+node_modules/
+dist/
+*.pem
+*.key
+TierraBot-Bench-Start.md
