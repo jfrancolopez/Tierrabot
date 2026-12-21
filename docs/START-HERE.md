@@ -15,4 +15,4 @@ Start with the [18-step assembly sheet](hardware/00-assembly.md) and [printable 
 - [ ] Requires software: §5 two measured targets and link-loss checks. Fail closed on mismatches. Record private observations below.
 - [ ] Blocked: §§6–7 and [drive](hardware/03-drive.md) until [ratings worksheet](hardware/02-power.md) and cutoff tests complete. [Frame sketches](hardware/build.md).
 
-Reported orders to verify on arrival: two RS550 gearboxes, four BTS7960 boards and separate wiper candidate. Ratings unverified. Reserve Pi 5, Mega, Nano, Pico, ESP, JSN, IR, extra modules and kit. Zero W v1.1 USB needs OTG host, ARMv6 packages and 2.4 GHz; no GPIO header needed. Prefer Pi 4 USB-A and dual-band.
+Owner reports four BTS7960s available, two RS550 gearboxes and a separate wiper candidate selected. Verify labels and ratings. Reserve Pi 5, Mega, Nano, Pico, ESP, JSN, IR, extra modules and kit. Zero W v1.1 USB needs OTG host, ARMv6 packages and 2.4 GHz; no GPIO header needed. Prefer Pi 4 USB-A and dual-band.

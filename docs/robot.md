@@ -15,7 +15,7 @@ Expect `aarch64`. If absent, check power, DHCP, radio band, user and key before 
 
 ```sh
 sudo apt update
-sudo apt install -y python3-venv usbutils ca-certificates
+sudo apt install -y python3-venv usbutils ca-certificates curl openssl
 sudo useradd --system --user-group --groups dialout --no-create-home --shell /usr/sbin/nologin tierra
 id tierra
 lsusb
@@ -40,12 +40,13 @@ read -rp 'Verified laptop Uno port: ' PORT
 pio run -d robot/firmware -e diagnostic -t upload --upload-port "$PORT"
 ```
 
-Require successful verification. On failure unplug, check board, cable, port ownership (`ls -l "$PORT"` before unplugging), group membership and bootloader; never guess another port. Disconnect USB. Attach switches and left module only per bench, check shorts, move USB to recorded Pi socket. Repeat discovery if changed.
+Require successful verification. On failure unplug, check board, cable, port ownership (`ls -l "$PORT"` before unplugging), group membership and bootloader; never guess another port. Disconnect USB. Move **bare** Uno to the recorded Pi socket. Repeat discovery if changed. Leave the sensor harness off until the bare-board agent check passes.
 
 4. **Requires trusted LAN — dedicated server, checkout root.** Finish [server](server.md) and set bench mode. Copy trusted code and public CA; send only robot key over authenticated SSH, never as a command argument. Set `PI` as above.
 
 ```sh
-scp robot/agent/agent.py robot/agent/requirements.txt deploy/tierra-agent.service data/lan.crt "$PI:"
+read -rp 'Pi login destination: ' PI
+scp robot/agent/agent.py robot/agent/requirements.txt deploy/tierra-agent.service lan.crt "$PI:"
 sudo cat data/robot | ssh "$PI" 'umask 077; cat > tierra.key'
 ```
 
@@ -56,7 +57,8 @@ Expect files in Pi home. On SSH failure remove any partial key and repeat after 
 ```sh
 sudo install -m644 lan.crt /usr/local/share/ca-certificates/tierra.crt
 sudo update-ca-certificates
-curl -fsS https://rover.home.arpa/health
+SERVER_NAME=rover.home.arpa
+curl -fsS "https://$SERVER_NAME/health"
 read -rp 'Full verified /dev/serial/by-id/ or by-path link: ' DEVICE
 sudo -u tierra test -r "$DEVICE" && sudo -u tierra test -w "$DEVICE"
 sudo install -d /opt/tierra /etc/tierra
@@ -65,7 +67,7 @@ sudo python3 -m venv /opt/tierra/venv
 sudo /opt/tierra/venv/bin/pip install -r requirements.txt
 sudo install -o tierra -g tierra -m600 tierra.key /etc/tierra/key
 rm tierra.key
-printf 'URL=wss://rover.home.arpa/robot\nDEVICE=%s\n' "$DEVICE" | sudo tee /etc/tierra/agent.env
+printf 'URL=wss://%s/robot\nDEVICE=%s\n' "$SERVER_NAME" "$DEVICE" | sudo tee /etc/tierra/agent.env
 sudo install -m644 tierra-agent.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now tierra-agent
@@ -74,7 +76,7 @@ sudo journalctl -u tierra-agent -n 30 --no-pager
 
 Expect bench v1 health and service without retry loop after auto-reset. If not, stop service and check DNS, clock, CA chain, dialout, exact device, separate key, MODE and that no other process owns USB. No Docker. Updates are manual: stop service, verify matching reviewed artifact SHA and protocol, repeat install, start, rerun gates.
 
-6. **Requires hardware — Pi home and authenticated browser.** Confirm BENCH, uno-r3-d1 and current age. Right channel disconnected is untrusted (floating echo may pick up noise). `sudo systemctl stop tierra-agent`, unplug USB, add right after rail check, reconnect, `sudo systemctl start tierra-agent`. Run [bench §§4–5](hardware/01-bench.md). Pull USB and separately stop service; expect unavailable, never simulated. Reconnect/start, expect fresh diagnostics only. Treat any mismatch, stuck range, wrong channel or absent fault as failure. Record private results.
+6. **Requires hardware — Pi home and authenticated browser.** Include `:port` in `SERVER_NAME` for non-default HTTPS. Confirm BENCH DIAGNOSTICS, PHYSICAL HARDWARE, uno-r3-d1 and current age. Both bare switch inputs should be open. Disconnected echo channels are untrusted. Continue [assembly sheet steps 9–18](hardware/00-assembly.md). On USB removal expect agent online, Arduino unavailable; on agent stop expect both links lost. Recovery must remain disarmed. Record captures privately before reloading; notes are volatile.
 
 7. **Removal — Pi home**, stop then unplug. Only remove dedicated installation files.
 

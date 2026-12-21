@@ -2,17 +2,40 @@
 
 [Start here](docs/START-HERE.md) · [Printable assembly sheet](docs/hardware/00-assembly.md) · [Wiring diagram](docs/hardware/bench.svg) · [Bench reference](docs/hardware/01-bench.md)
 
+Optional US Letter PDF: after `make setup`, run `uv run --no-project --python 3.12 --with markdown==3.9 --with playwright==1.66.1 python deploy/print-bench.py` to create `.local/bench.pdf`. Keep workshop notes private.
+
 Supervised LAN rover prototype. Simulation and read-only USB diagnostics only.
 
-Linux checkout root, Node 22.12+ or 24, npm, make and uv:
+## Start locally
+
+Linux checkout root, Docker Engine + Compose, Git, Make and Python 3.11+:
 
 ```sh
-make sim
+make doctor
+make docker-up
+curl -fsS http://127.0.0.1:8000/health
+cat data/operator
 ```
 
-Open http://127.0.0.1:8000 and paste `cat data/operator` output from another terminal. Take control → Arm → tap ↑. Space stops and disarms. Ctrl-C before switching mode.
+Open http://127.0.0.1:8000 and paste the key privately. Take control → Arm → tap ↑. Space stops and disarms. Default mode is SIMULATION. Stop one server before starting another. For the diagnostics page with synthetic readings run `make docker-down` then `make bench` with native prerequisites. For Pi USB diagnostics use [trusted LAN bench mode](docs/deployment/03-network-access.md). No motor controls exist in either diagnostics mode.
 
-- `make bench` — synthetic serial bench; no hardware.
-- `uv run --no-project --with playwright==1.66.1 playwright install chromium webkit` then `make test` — includes browser tests. Requires Linux PTYs, g++, OpenSSL and browser runtime libraries.
-- `make firmware` — compile only with PlatformIO 6.2.0.
-- `docker compose up --build` — loopback server. See [server](docs/server.md), [robot](docs/robot.md), [progress](docs/STATUS.md) and [decisions](docs/decisions.md).
+## Command index
+
+|Command|Purpose|
+|---|---|
+|`make doctor`|Read-only prerequisites, access and configuration checks.|
+|`make setup`|Native Python 3.12, npm and Playwright setup with uv and Node.|
+|`make web`|Type-check and compile React assets.|
+|`make sim`|Native loopback simulator; Ctrl-C to stop.|
+|`make bench`|Native Linux PTY → agent → simulated bench dashboard, no hardware.|
+|`make test`|Native tests including browsers. Report any missing WebKit libraries.|
+|`make firmware`|PlatformIO 6.2.0 diagnostic Uno compile only.|
+|`make docker-build`|Build the server image only.|
+|`make docker-up`|Initialize missing config, build and wait for healthy local server.|
+|`make docker-down`|Remove stack, retain data.|
+|`make logs` / `make status`|Recent container logs / health and ports.|
+|`make backup`|Consistent private simulation SQLite backup and integrity check.|
+|`make docker-test`|Isolated Python, C++ harness, Chromium and WebKit suite.|
+|`make docker-check`|Disposable Compose, auth, restart, stats, update/restore and TLS drill.|
+
+[Local prerequisites](docs/deployment/01-local-development.md) · [Dedicated server](docs/server.md) · [Pi and Uno](docs/robot.md) · [Status](docs/STATUS.md) · [Audit](docs/AUDIT.md) · [Roadmap](docs/ROADMAP.md) · [Decisions](docs/decisions.md)
