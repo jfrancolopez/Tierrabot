@@ -1,0 +1,18 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$LAN_HOST}:{$LAN_PORT:443} {
+	bind {$LAN_BIND:127.0.0.1}
+	tls internal
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{$LAN_HOST}:{$LAN_PORT:443}; frame-ancestors 'none'; base-uri 'none'"
+	}
+	reverse_proxy 127.0.0.1:{$HOST_PORT:8000}
+}

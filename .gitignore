@@ -10,4 +10,15 @@ node_modules/
 dist/
 *.pem
 *.key
+*.crt
+*.p12
+*.sqlite*
+*.log
+*.env
+*.secret
+backups/
+.local/
+*.digest
+playwright-report/
+test-results/
 TierraBot-Bench-Start.md

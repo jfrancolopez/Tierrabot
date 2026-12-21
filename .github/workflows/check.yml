@@ -15,19 +15,14 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "24"
       - run: |
-          pip install uv==0.9.21 platformio==6.2.0
-          make .venv/ready
-          .venv/bin/playwright install --with-deps chromium webkit
-          make test
+          pip install platformio==6.2.0
+          sudo apt-get update
+          sudo apt-get install -y sqlite3
+          make docker-test
           make firmware
           docker compose config -q
-          docker compose up --build --wait --wait-timeout 90
-          curl -fsS http://127.0.0.1:8000/health
-          docker compose down
+          make docker-check
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -50,6 +45,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Publish SHA and advance successful main
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,10 +54,15 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$GITHUB_SHA" .
-          docker push "$image:$GITHUB_SHA"
+          if docker manifest inspect "$image:$GITHUB_SHA" >/dev/null 2>&1; then
+            docker pull "$image:$GITHUB_SHA"
+          else
+            docker build --build-arg VERSION="$GITHUB_SHA" -t "$image:$GITHUB_SHA" .
+            docker push "$image:$GITHUB_SHA"
+          fi
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image:$GITHUB_SHA")" = "$GITHUB_SHA"
           docker inspect --format '{{index .RepoDigests 0}}' "$image:$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+          if [ "$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" ]; then
             docker tag "$image:$GITHUB_SHA" "$image:main"
             docker push "$image:main"
           fi

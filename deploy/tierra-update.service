@@ -4,5 +4,6 @@ After=docker.service network-online.target
 
 [Service]
 Type=oneshot
+SuccessExitStatus=75
 WorkingDirectory=/opt/tierrabot
 ExecStart=/bin/bash deploy/update.sh
