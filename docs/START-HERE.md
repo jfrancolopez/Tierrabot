@@ -7,6 +7,8 @@
 
 ## 2. Workbench
 
+Start with the [18-step assembly sheet](hardware/00-assembly.md) and [printable signal diagram](hardware/bench.svg). The sheet sets the order; the bench reference below gives details.
+
 - [ ] Ready: [bench §1](hardware/01-bench.md). Identify the spare Pi 4, Uno, two of five reported HC-SR04s and two of seven roller switches. Keep every power source unplugged for assembly.
 - [ ] Ready: §3 continuity and insulated switch leads. §4 prepare labeled jumpers only. **Blocked** from attaching until 5 V ATmega328P R3, module markings, rail isolation and diagnostic flash verified.
 - [ ] Requires software: §2 USB identification with bare Uno; flash via [robot](robot.md). Unplug before attaching §3 then §4 one channel at a time.

@@ -1,6 +1,6 @@
 # Tierrabot
 
-[Start here](docs/START-HERE.md) · [Printable bench instructions](docs/hardware/01-bench.md)
+[Start here](docs/START-HERE.md) · [Printable assembly sheet](docs/hardware/00-assembly.md) · [Wiring diagram](docs/hardware/bench.svg) · [Bench reference](docs/hardware/01-bench.md)
 
 Supervised LAN rover prototype. Simulation and read-only USB diagnostics only.
 

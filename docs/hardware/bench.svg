@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 690" role="img" aria-labelledby="title desc">
+ <title id="title">TierraBot • Uno R3 USB bench</title>
+ <desc id="desc">Signal schematic only. Every 5V label shares one strip and every GND label shares the other. No motor or Pi GPIO connections.</desc>
+ <rect width="900" height="690" fill="white"/>
+ <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#174b62"/></marker></defs>
+ <g fill="#102a3d" font-family="sans-serif" font-size="20">
+ <text x="35" y="40" font-size="26" font-weight="bold">USB bench • Uno R3 • 5 V logic</text>
+ <text x="35" y="74">Signal names only. Positions do not represent physical pin order.</text>
+ <g stroke="#174b62" stroke-width="2" fill="#edf6f8">
+ <rect x="35" y="100" width="255" height="50"/><rect x="550" y="100" width="310" height="50"/>
+ <rect x="35" y="180" width="255" height="395"/>
+ <rect x="550" y="180" width="310" height="105"/><rect x="550" y="300" width="310" height="105"/>
+ <rect x="550" y="420" width="310" height="70"/><rect x="550" y="505" width="310" height="70"/>
+ <path d="M290 125H550M160 150V180M290 232H550M550 266H290M290 352H550M550 386H290M550 466H290M550 551H290" fill="none" marker-end="url(#arrow)"/>
+ </g>
+ <text x="50" y="132">Pi 4 • USB-A host</text><text x="315" y="118">Wi-Fi • WSS</text><text x="570" y="132">Dedicated LAN server</text>
+ <text x="175" y="173" font-size="16">USB data + power</text>
+ <text x="50" y="210" font-weight="bold">Uno R3</text>
+ <text x="570" y="209" font-weight="bold">Left HC-SR04</text><text x="570" y="329" font-weight="bold">Right HC-SR04</text>
+ <text x="230" y="239">D5</text><text x="570" y="239">TRIG</text><text x="230" y="273">D6</text><text x="570" y="273">ECHO</text>
+ <text x="230" y="359">D8</text><text x="570" y="359">TRIG</text><text x="230" y="393">D12</text><text x="570" y="393">ECHO</text>
+ <text x="570" y="445" font-weight="bold">Left switch</text><text x="570" y="530" font-weight="bold">Right switch</text>
+ <text x="230" y="473">A0</text><text x="570" y="473">NC</text><text x="230" y="558">A1</text><text x="570" y="558">NC</text>
+ <g font-size="17"><text x="710" y="239">VCC ← +5</text><text x="710" y="273">GND ↔ 0V</text><text x="710" y="359">VCC ← +5</text><text x="710" y="393">GND ↔ 0V</text>
+ <text x="705" y="473">COM → 0V</text><text x="705" y="558">COM → 0V</text>
+ <text x="50" y="322">5V → +5 strip</text><text x="50" y="350">GND ↔ 0V strip</text>
+ <text x="50" y="458">Internal pull-ups</text><text x="50" y="484">Open = fault</text></g>
+ <text x="35" y="610">Repeated +5 and 0V labels share two separate strips. Insulate both NO lugs.</text>
+ <text x="35" y="644" font-weight="bold">Unplug before wiring. No Pi GPIO, drivers, motors, battery or adapter.</text>
+ </g>
+</svg>
