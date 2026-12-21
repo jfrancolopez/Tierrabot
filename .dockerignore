@@ -3,10 +3,13 @@
 !apps/server/
 !apps/server/*.py
 !apps/web/
-!apps/web/*.json
+!apps/web/package.json
+!apps/web/package-lock.json
+!apps/web/tsconfig.json
 !apps/web/index.html
 !apps/web/src/
-!apps/web/src/**
+!apps/web/src/*.tsx
+!apps/web/src/*.css
 !protocol/
 !protocol/*.json
 !requirements.txt
@@ -40,3 +43,10 @@
 **/*.sqlite*
 **/*.crt
 **/.pytest_cache
+**/*.env
+**/*.secret
+**/*.p12
+**/data
+**/backups
+**/operator
+**/.local

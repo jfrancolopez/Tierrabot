@@ -46,7 +46,11 @@ class Store:
         with closing(sqlite3.connect(self.path)) as db:
             maps = {
                 m["name"]: m
-                for (body,) in db.execute("SELECT body FROM maps ORDER BY rev")
+                for (body,) in db.execute("""
+                    SELECT body FROM maps
+                    WHERE rev IN (SELECT MAX(rev) FROM maps GROUP BY json_extract(body,'$.name'))
+                    ORDER BY rev
+                """)
                 if (m := json.loads(body))
             }
             events = [

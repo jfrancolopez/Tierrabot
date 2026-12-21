@@ -48,7 +48,7 @@ restore() {
   fi
   start "$prior"
 }
-[[ ! -e "$data/maintenance" ]] || exit 1
+[[ ! -e "$data/maintenance" && ! -L "$data/maintenance" ]] || exit 1
 if [[ ${1:-} != rollback ]]; then
   if [[ ${1:-} != offline ]]; then docker pull "$repo:main"; fi
   next=$(digest "$repo:main")
@@ -58,7 +58,7 @@ if [[ ${1:-} != rollback ]]; then
   [[ $(docker image inspect -f '{{.Id}}' "$next") != "$current" ]] || exit 0
   previous=$(digest "$current")
 fi
-touch "$data/maintenance"
+(set -C; : > "$data/maintenance")
 if ! mode=$(health); then
   rm "$data/maintenance"
   echo "Deferred: active, unavailable or incompatible status" >&2

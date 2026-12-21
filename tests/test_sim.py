@@ -96,6 +96,28 @@ def test_update_gate(server, tmp_path):
     a.ws.close()
 
 
+def test_saved_map_edits_are_isolated(tmp_path):
+    with serving(tmp_path) as server:
+        a = Client(server)
+        a.send("take")
+        a.send("mark")
+        assert a.send("save", name="A") == "Saved"
+        a.send("undo")
+        a.send("load", name="A")
+        assert len(a.read()["doc"]["marks"]) == 1
+        a.send("mark")
+        a.send("save", name="A")
+        a.send("save", name="B")
+        a.ws.close()
+    with serving(tmp_path) as server:
+        a = Client(server)
+        assert a.s["names"] == ["A", "B"]
+        a.send("take")
+        a.send("load", name="A")
+        assert len(a.read()["doc"]["marks"]) == 2
+        a.ws.close()
+
+
 def test_expired_and_reconnect(server):
     a = Client(server)
     a.send("take")

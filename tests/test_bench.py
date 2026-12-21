@@ -217,41 +217,47 @@ def test_stale_pair_then_rejected_late_reply(tmp_path):
 
 
 def test_trusted_wss(tmp_path):
+    with serving(tmp_path, "bench", tls=True) as (url, operator):
+        asyncio.run(asyncio.wait_for(trusted_wss(tmp_path, url, operator), 10))
+
+
+async def trusted_wss(tmp_path, url, operator):
     import ssl
 
-    with serving(tmp_path, "bench", tls=True) as (url, operator):
-        base = url.replace("https:", "wss:")
-        with pytest.raises(ssl.SSLCertVerificationError):
-            connect(base + "/robot")
-        ctx = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
-        with (
-            connect(base + "/robot", ssl=ctx) as device,
-            connect(base + "/ws", ssl=ctx, origin=url) as web,
-        ):
-            device.send(
-                json.dumps(
-                    dict(
-                        v=1, type="hello", key=(tmp_path / "robot").read_text().strip()
-                    )
+    from websockets.asyncio.client import connect as dial
+
+    base = url.replace("https:", "wss:")
+    with pytest.raises(ssl.SSLCertVerificationError):
+        async with dial(base + "/robot", proxy=None):
+            pytest.fail("Unexpected trust")
+    ctx = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+    async with (
+        dial(base + "/robot", ssl=ctx, proxy=None) as device,
+        dial(base + "/ws", ssl=ctx, origin=url, proxy=None) as web,
+    ):
+        await device.send(
+            json.dumps(
+                dict(v=1, type="hello", key=(tmp_path / "robot").read_text().strip())
+            )
+        )
+        msg = json.loads(await device.recv())
+        assert msg["read_only"] and msg["mode"] == "bench"
+        await device.send(
+            json.dumps(
+                dict(
+                    v=1,
+                    type="telemetry",
+                    ticket=msg["ticket"],
+                    ranges=[32, None],
+                    open=[False, True],
+                    build="uno-r3-d1",
                 )
             )
-            msg = json.loads(device.recv(timeout=2))
-            assert msg["read_only"] and msg["mode"] == "bench"
-            device.send(
-                json.dumps(
-                    dict(
-                        v=1,
-                        type="telemetry",
-                        ticket=msg["ticket"],
-                        ranges=[32, None],
-                        open=[False, True],
-                        build="uno-r3-d1",
-                    )
-                )
-            )
-            web.send(json.dumps(dict(v=1, type="hello", key=operator)))
-            assert json.loads(web.recv(timeout=2))["sample"]["ranges"] == [32, None]
-            device.recv(timeout=2)
-            device.send(json.dumps(dict(v=1, type="arm")))
-            with pytest.raises(ConnectionClosed):
-                device.recv(timeout=2)
+        )
+        # The next poll proves that the server committed the previous pair.
+        await device.recv()
+        await web.send(json.dumps(dict(v=1, type="hello", key=operator)))
+        assert json.loads(await web.recv())["sample"]["ranges"] == [32, None]
+        await device.send(json.dumps(dict(v=1, type="arm")))
+        with pytest.raises(ConnectionClosed):
+            await device.recv()

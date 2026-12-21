@@ -3,7 +3,7 @@ WORKDIR /web
 COPY apps/web/package*.json ./
 RUN npm ci
 COPY apps/web/index.html apps/web/tsconfig.json ./
-COPY apps/web/src src
+COPY apps/web/src/*.tsx apps/web/src/*.css src/
 RUN npm run build
 FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2 AS tests
 WORKDIR /app
@@ -23,8 +23,8 @@ FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY apps/server apps/server
-COPY protocol protocol
+COPY apps/server/*.py apps/server/
+COPY protocol/profiles.json protocol/
 COPY --from=web /web/dist apps/web/dist
 ARG VERSION=local
 ENV TIERRA_VERSION=$VERSION PYTHONDONTWRITEBYTECODE=1
