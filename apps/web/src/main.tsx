@@ -22,6 +22,15 @@ type Entry = {
   clearance: number | null;
 };
 type State = {
+  v: number;
+  version: string;
+  latency: number | null;
+  heartbeat: number | null;
+  serial: string;
+  serialErrors: number;
+  reconnects: number;
+  recoveries: number;
+  timeline: { at: number; text: string }[];
   connected: number | null;
   sampled: number;
   age: number | null;
@@ -166,52 +175,55 @@ function Maps({ s, send }: { s: State; send: Send }) {
       <summary>
         Map tools · {d.name} / r{d.revision || "draft"}
       </summary>
-      <form
-        key={`${d.name}${d.revision}${d.time}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          send("save", {
-            name: f.get("name"),
-            width: Number(f.get("width")),
-            height: Number(f.get("height")),
-          });
-        }}
-      >
-        <label>
-          Name
-          <input required name="name" defaultValue={d.name} />
-        </label>
-        {(["width", "height"] as const).map((t) => (
-          <label key={t}>
-            {t} (m)
-            <input
-              type="number"
-              min=".1"
-              max="100"
-              step="any"
-              name={t}
-              defaultValue={d[t]}
-            />
+      {!s.driver && <p>Take control to edit or load a map.</p>}
+      <fieldset disabled={!s.driver || !!s.moving}>
+        <form
+          key={`${d.name}${d.revision}${d.time}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            send("save", {
+              name: f.get("name"),
+              width: Number(f.get("width")),
+              height: Number(f.get("height")),
+            });
+          }}
+        >
+          <label>
+            Name
+            <input required name="name" defaultValue={d.name} />
           </label>
+          {(["width", "height"] as const).map((t) => (
+            <label key={t}>
+              {t} (m)
+              <input
+                type="number"
+                min=".1"
+                max="100"
+                step="any"
+                name={t}
+                defaultValue={d[t]}
+              />
+            </label>
+          ))}
+          <button>Save rectangle & marks</button>
+        </form>
+        {s.names.map((name) => (
+          <button key={name} onClick={() => send("load", { name })}>
+            Load {name}
+          </button>
         ))}
-        <button>Save rectangle & marks</button>
-      </form>
-      {s.names.map((name) => (
-        <button key={name} onClick={() => send("load", { name })}>
-          Load {name}
+        <p>Overlay only. Simulated ranges always use the demo room.</p>
+        {["marker", "boundary", "exclusion", "close", "home"].map((kind) => (
+          <button key={kind} onClick={() => send("mark", { kind })}>
+            {kind}
+          </button>
+        ))}
+        <button onClick={() => send("undo")}>Undo mark</button>
+        <button onClick={() => send("align")}>
+          Confirm alignment to home + heading
         </button>
-      ))}
-      <p>Overlay only. Simulated ranges always use the demo room.</p>
-      {["marker", "boundary", "exclusion", "close", "home"].map((kind) => (
-        <button key={kind} onClick={() => send("mark", { kind })}>
-          {kind}
-        </button>
-      ))}
-      <button onClick={() => send("undo")}>Undo mark</button>
-      <button onClick={() => send("align")}>
-        Confirm alignment to home + heading
-      </button>
+      </fieldset>
       <button
         onClick={() => {
           const a = document.createElement("a");
@@ -229,6 +241,7 @@ function Maps({ s, send }: { s: State; send: Send }) {
         Import draft
         <input
           type="file"
+          disabled={!s.driver || !!s.moving}
           accept=".json"
           onChange={async (e) => {
             const f = e.target.files?.[0];
@@ -285,7 +298,7 @@ function Teach({ s, send }: { s: State; send: Send }) {
         </button>
       </div>
       <p>Latest · {s.events[0]?.label ?? "—"}</p>
-      {latest?.label === "At reference" && !s.moving && (
+      {s.driver && latest?.label === "At reference" && !s.moving && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -322,12 +335,13 @@ function Teach({ s, send }: { s: State; send: Send }) {
           }}
         >
           <textarea
+            disabled={!s.driver}
             required
             name="note"
             maxLength={300}
             placeholder="Debris, soil, flagged obstacles, changes since last run"
           />
-          <button>Log preparation</button>
+          <button disabled={!s.driver}>Log preparation</button>
         </form>
         {s.events.map((e) => (
           <p
@@ -413,8 +427,8 @@ function Drive({ s, send }: { s: State; send: Send }) {
           h: "home",
         } as Record<string, string>
       )[k];
-      if (kind) send("mark", { kind });
-      if (k === "u") send("undo");
+      if (kind && s.driver) send("mark", { kind });
+      if (k === "u" && s.driver) send("undo");
       if (k === "f") setCenter((v) => !v);
       if (["+", "=", "-"].includes(k)) {
         if (active.current || s.moving) cancel();
@@ -453,7 +467,9 @@ function Drive({ s, send }: { s: State; send: Send }) {
           Estimate · {s.pose[0].toFixed(2)}, {s.pose[1].toFixed(2)} m ·{" "}
           {(((s.pose[2] * 180) / Math.PI) % 360).toFixed(0)}°
         </p>
-        <button onClick={() => send("mark")}>＋ Marker</button>
+        <button disabled={!s.driver || !!s.moving} onClick={() => send("mark")}>
+          ＋ Marker
+        </button>
         <button onClick={() => setCenter(!center)}>
           {center ? "Fit" : "Center"}
         </button>
@@ -554,6 +570,7 @@ function Drive({ s, send }: { s: State; send: Send }) {
           <label>
             Fault{" "}
             <select
+              disabled={!s.driver || !!s.moving}
               value={s.fault}
               onChange={(e) => send("fault", { fault: e.target.value })}
             >
@@ -590,36 +607,119 @@ function Drive({ s, send }: { s: State; send: Send }) {
 }
 function Bench({ s }: { s: State }) {
   const t = s.sample;
+  const [tests, save] = useState<
+    { at: number; target: number; side: string; actual: number | null }[]
+  >([]);
+  const [target, setTarget] = useState(30);
+  const synthetic = s.mode === "emulation";
+  const online = s.connected !== null;
   return (
-    <section className="login">
-      <h1>BENCH · Read only</h1>
-      <strong>
-        {s.mode === "emulation" ? "Synthetic PTY" : "USB diagnostics"} · outputs
-        disabled
-      </strong>
-      <p>
-        Protocol v1 ·{" "}
-        {s.connected === null
-          ? "Agent offline"
-          : `Connected ${s.connected.toFixed(1)} s`}
-      </p>
-      <p>Sample age {s.age === null ? "—" : `${s.age.toFixed(2)} s`}</p>
-      {!t ? (
-        <h2>Stale / unavailable</h2>
-      ) : (
-        <>
-          <h2>{t.build}</h2>
-          <p>Received {new Date(t.timestamp * 1000).toLocaleTimeString()}</p>
-          {t.ranges.map((d, i) => (
-            <section key={i}>
-              <h2>Front {i ? "right" : "left"}</h2>
-              <p>{d === null ? "Timeout / invalid" : `${d} cm`}</p>
-              <p>Switch: {t.open[i] ? "FAULT · open" : "closed"}</p>
+    <main className="diagnostics">
+      <section>
+        <h2>BENCH DIAGNOSTICS</h2>
+        <strong>
+          {synthetic ? "SIMULATION · Synthetic PTY" : "PHYSICAL HARDWARE · USB"}
+        </strong>
+        <p>Read only · Disarmed · No motor commands</p>
+        {!t && <h2 role="alert">Stale / unavailable</h2>}
+        <dl>
+          <dt>Server</dt>
+          <dd>Connected · v{s.v}</dd>
+          <dt>Robot</dt>
+          <dd>{t ? "Online" : "DISCONNECTED"}</dd>
+          <dt>{synthetic ? "Test agent" : "Pi agent"}</dt>
+          <dd>{online ? `Online ${s.connected!.toFixed(1)} s` : "Offline"}</dd>
+          <dt>{synthetic ? "Virtual Uno" : "Arduino USB"}</dt>
+          <dd>{s.serial}</dd>
+          <dt>Firmware</dt>
+          <dd>{t?.build ?? "Unknown"}</dd>
+          <dt>Last agent heartbeat</dt>
+          <dd>
+            {s.heartbeat
+              ? new Date(s.heartbeat * 1000).toLocaleTimeString()
+              : "—"}
+          </dd>
+          <dt>Last pair age</dt>
+          <dd>{s.age == null ? "—" : `${s.age.toFixed(2)} s`}</dd>
+          <dt>Poll round trip</dt>
+          <dd>{s.latency == null ? "—" : `${s.latency} ms`}</dd>
+          <dt>Serial errors</dt>
+          <dd>{s.serialErrors}</dd>
+          <dt>Agent reconnects</dt>
+          <dd>{s.reconnects}</dd>
+          <dt>Pair recoveries</dt>
+          <dd>{s.recoveries}</dd>
+        </dl>
+        <p>
+          Round trip includes acquisition. Errors count failed polls. Counters
+          reset on server restart.
+        </p>
+      </section>
+      <section>
+        <h2>Live sensor test</h2>
+        <label>
+          Measured target
+          <select
+            value={target}
+            onChange={(e) => setTarget(Number(e.target.value))}
+          >
+            <option value={30}>30 cm</option>
+            <option value={60}>60 cm</option>
+          </select>
+        </label>
+        {["Left", "Right"].map((side, i) => {
+          const d = t?.ranges[i] ?? null;
+          return (
+            <section key={side}>
+              <h2>{side} front</h2>
+              <b>
+                {!t ? "Unknown" : d === null ? "Timeout / invalid" : `${d} cm`}
+              </b>
+              <p>
+                Bumper: {!t ? "Unknown" : t.open[i] ? "FAULT · open" : "closed"}
+              </p>
+              <button
+                disabled={!t}
+                onClick={() =>
+                  t &&
+                  save(
+                    [
+                      { side, target, at: t.timestamp, actual: d },
+                      ...tests,
+                    ].slice(0, 20),
+                  )
+                }
+              >
+                Capture {side.toLowerCase()}
+              </button>
             </section>
-          ))}
-        </>
-      )}
-    </section>
+          );
+        })}
+        <p>Session notes only · last 20 captures</p>
+        {tests.map((r, i) => (
+          <p key={i}>
+            {new Date(r.at * 1000).toLocaleTimeString()} · {r.side} at{" "}
+            {r.target} cm:{" "}
+            {r.actual === null
+              ? "invalid"
+              : `${r.actual} cm (Δ ${r.actual - r.target} cm)`}
+          </p>
+        ))}
+        {tests.length > 0 && (
+          <button onClick={() => save([])}>Clear captures</button>
+        )}
+      </section>
+      <section>
+        <h2>Link & sensor events</h2>
+        {s.timeline.length === 0
+          ? "Waiting for agent"
+          : s.timeline.map((e, i) => (
+              <p key={i}>
+                {new Date(e.at * 1000).toLocaleTimeString()} · {e.text}
+              </p>
+            ))}
+      </section>
+    </main>
   );
 }
 function App() {
@@ -682,7 +782,12 @@ function App() {
       if (state.current) {
         const a = performance.now() - last.current;
         ageTo(Math.round(a));
-        if (a > 650) link.current?.close();
+        if (a > 650) {
+          state.current = null;
+          set(null);
+          link.current?.close();
+          tell("No fresh server data");
+        }
       }
     }, 100);
     return () => clearInterval(t);
@@ -690,8 +795,21 @@ function App() {
   return (
     <>
       <header>
-        <b>TierraBot</b> <strong>{s?.mode.toUpperCase() ?? "OFFLINE"}</strong>{" "}
-        {s && `${age} ms`}
+        <b>TierraBot</b>{" "}
+        <strong>
+          {!s
+            ? "DISCONNECTED"
+            : s.mode === "bench"
+              ? "BENCH DIAGNOSTICS"
+              : s.mode === "emulation"
+                ? "SIMULATION · PTY"
+                : "SIMULATION"}
+        </strong>{" "}
+        {s && (
+          <span title={s.version}>
+            Server {s.version.slice(0, 12)} · age {age} ms
+          </span>
+        )}
         <output role="status" onClick={() => tell("")}>
           {notice}
         </output>

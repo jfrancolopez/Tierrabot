@@ -42,15 +42,16 @@ class Fixture:
 async def main():
     import uvicorn
 
-    os.environ.update(MODE="emulation", ORIGIN="http://127.0.0.1:8000")
+    port = int(os.getenv("HOST_PORT", "8000"))
+    os.environ.update(MODE="emulation", ORIGIN=f"http://127.0.0.1:{port}")
     from apps.server.main import app, robot
 
     fixture = Fixture()
     task = asyncio.create_task(
-        run("ws://127.0.0.1:8000/robot", fixture.device, robot, True)
+        run(f"ws://127.0.0.1:{port}/robot", fixture.device, robot, True)
     )
     try:
-        await uvicorn.Server(uvicorn.Config(app, ws_max_size=32768)).serve()
+        await uvicorn.Server(uvicorn.Config(app, port=port, ws_max_size=32768)).serve()
     finally:
         task.cancel()
         with suppress(asyncio.CancelledError):

@@ -1,3 +1,4 @@
+import os
 import pytest
 from playwright.sync_api import Error, expect, sync_playwright
 
@@ -17,8 +18,10 @@ def test_drive(server, engine, mobile):
         try:
             browser = getattr(pw, engine).launch()
         except Error as e:
-            if engine == "webkit" and (
-                "missing" in str(e) or "shared libraries" in str(e)
+            if (
+                engine == "webkit"
+                and not os.getenv("REQUIRE_WEBKIT")
+                and ("missing" in str(e) or "shared libraries" in str(e))
             ):
                 pytest.skip(str(e)[:150])
             raise

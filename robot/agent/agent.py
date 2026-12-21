@@ -6,6 +6,8 @@ import binascii
 import json
 import logging
 import re
+import termios
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -31,7 +33,10 @@ def poll(port, ticket):
         raise ValueError("ticket")
     port.reset_input_buffer()
     port.write(frame("R1," + ticket))
-    kind, echo, build, l, r, a, b = decode(port.read_until(b"\n", 64)).split(",")
+    raw = port.read_until(b"\n", 64)
+    if not raw:
+        raise TimeoutError()
+    kind, echo, build, l, r, a, b = decode(raw).split(",")
     if kind != "T1" or echo != ticket or build != "uno-r3-d1":
         raise ValueError("identity")
 
@@ -54,6 +59,48 @@ def poll(port, ticket):
     )
 
 
+class Reader:
+    """Keep authenticated agent online during serial loss; allow Uno boot after DTR."""
+
+    def __init__(self, device, emulate):
+        self.device = device
+        self.emulate = emulate
+        self.port = None
+        self.ready = 0
+        self.retry = 0
+
+    def close(self):
+        if self.port:
+            self.port.close()
+            self.port = None
+
+    def sample(self, ticket):
+        fault = dict(v=1, type="fault", ticket=ticket)
+        try:
+            if not self.port:
+                if time.monotonic() < self.retry:
+                    return dict(**fault, reason="USB unavailable")
+                self.port = serial.Serial(
+                    self.device,
+                    115200,
+                    timeout=0.30,
+                    write_timeout=0.05,
+                    exclusive=True,
+                )
+                self.ready = time.monotonic() + (0 if self.emulate else 2)
+            if time.monotonic() < self.ready:
+                return dict(**fault, reason="USB settling")
+            return poll(self.port, ticket)
+        except TimeoutError:
+            return dict(**fault, reason="Serial timeout")
+        except ValueError:
+            return dict(**fault, reason="Invalid serial frame")
+        except (OSError, termios.error):
+            self.close()
+            self.retry = time.monotonic() + 1
+            return dict(**fault, reason="USB unavailable")
+
+
 async def run(url, device, key, emulate=False):
     u = urlsplit(url)
     if u.path != "/robot" or u.query or u.fragment or u.username or not u.hostname:
@@ -65,17 +112,16 @@ async def run(url, device, key, emulate=False):
             or not str(device).startswith("/dev/pts/")
         ):
             raise ValueError("local PTY only")
-    elif u.scheme != "wss" or not str(device).startswith(
-        ("/dev/serial/by-id/", "/dev/serial/by-path/")
+    elif (
+        u.scheme != "wss"
+        or not re.fullmatch(r"/dev/serial/by-(id|path)/[^/]+", str(device))
+        or Path(device).name in ("..", ".")
     ):
         raise ValueError("WSS and explicit stable device required")
-    while True:
-        try:
-            with serial.Serial(
-                device, 115200, timeout=0.32, write_timeout=0.1, exclusive=True
-            ) as port:
-                if not emulate:
-                    await asyncio.sleep(2)
+    reader = Reader(device, emulate)
+    try:
+        while True:
+            try:
                 async with connect(
                     url, max_size=512, proxy=None, open_timeout=5, close_timeout=1
                 ) as ws:
@@ -89,13 +135,17 @@ async def run(url, device, key, emulate=False):
                             mode="emulation" if emulate else "bench",
                             ticket=msg["ticket"],
                         )
-                        if msg != expected:
+                        if msg != expected or not re.fullmatch(
+                            "[a-f0-9]{8}", msg["ticket"]
+                        ):
                             raise ValueError("not diagnostic")
-                        pair = await asyncio.to_thread(poll, port, msg["ticket"])
+                        pair = await asyncio.to_thread(reader.sample, msg["ticket"])
                         await ws.send(json.dumps(pair))
-        except (OSError, ValueError, KeyError, TypeError, WebSocketException) as e:
-            logging.warning("Diagnostic link down (%s); retrying", type(e).__name__)
-            await asyncio.sleep(1)
+            except (OSError, ValueError, KeyError, TypeError, WebSocketException) as e:
+                logging.warning("Diagnostic link down (%s); retrying", type(e).__name__)
+                await asyncio.sleep(1)
+    finally:
+        reader.close()
 
 
 if __name__ == "__main__":

@@ -202,3 +202,38 @@ pre {
     min-height: 53px;
   }
 }
+.diagnostics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 960px;
+}
+.diagnostics > section:last-child {
+  grid-column: 1/-1;
+}
+.diagnostics section section {
+  margin-top: 12px;
+  background: #102029;
+}
+.diagnostics dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: 14px;
+  gap: 12px 6px;
+}
+.diagnostics dd {
+  margin: 0;
+  text-align: right;
+  color: #8bdcc9;
+  overflow-wrap: anywhere;
+}
+.diagnostics [role="alert"] {
+  color: #ffc15e;
+}
+.diagnostics b {
+  font-size: 24px;
+}
+fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}

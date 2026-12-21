@@ -28,5 +28,11 @@ int main() {
   Serial.input = std::string(std::istreambuf_iterator<char>(std::cin), {});
   for (; now < 400000; now += 4)
     loop();
+  // Re-enter setup to verify inactive initialization; not a hardware reset.
+  setup();
+  for (byte p : left)
+    assert(modes[p] == OUTPUT);
+  for (byte p : right)
+    assert(modes[p] == OUTPUT);
   std::cout << Serial.output;
 }

@@ -8,6 +8,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
@@ -19,11 +20,27 @@ from .store import Length, Map, Name, Store, Strict
 
 clock = time.monotonic
 origin = os.getenv("ORIGIN", "http://127.0.0.1:8000")
+version = os.getenv("TIERRA_VERSION", "local")
+site = urlsplit(origin)
+if (
+    not site.hostname
+    or site.username is not None
+    or site.path
+    or site.query
+    or site.fragment
+    or (
+        site.scheme != "https"
+        and not (
+            site.scheme == "http" and site.hostname in ("localhost", "127.0.0.1", "::1")
+        )
+    )
+):
+    raise ValueError("Use an exact HTTPS origin or loopback HTTP")
 mode = os.getenv("MODE", "simulation")
 if mode not in ("simulation", "bench", "emulation"):
     raise ValueError("MODE")
 data = Path(os.getenv("DATA", "data"))
-data.mkdir(exist_ok=True)
+data.mkdir(mode=0o700, exist_ok=True)
 
 
 def credential(name):
@@ -32,6 +49,8 @@ def credential(name):
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "w") as f:
             print(secrets.token_urlsafe(32), file=f)
+    if path.is_symlink() or path.stat().st_mode & 0o077:
+        raise ValueError(f"{name} key must be private")
     key = path.read_text().strip()
     if len(key) < 32:
         raise ValueError(name)
@@ -250,7 +269,7 @@ class Control:
             self.stop()
         if not fresh:
             return "Expired"
-        if op in ("take", "arm") and updating():
+        if (op in ("take", "arm") or (op == "event" and not self.owner)) and updating():
             return "Maintenance lock"
         if op == "take" and not self.owner and not self.armed:
             self.owner = epoch
@@ -381,7 +400,16 @@ async def health():
         if control
         else bench.connected is None
     )
-    return {"mode": mode, "v": 1, "maintenance": locked, "idle": idle}
+    return {
+        "mode": mode,
+        "v": 1,
+        "maintenance": locked,
+        "idle": idle,
+        "version": version,
+        "armed": bool(control and control.armed),
+        "moving": bool(control and control.sim.direction),
+        "actuation": False,
+    }
 
 
 async def authenticate(ws, key):
@@ -436,13 +464,14 @@ async def browser(ws: WebSocket):
                 dict(
                     v=1,
                     type="telemetry",
+                    version=version,
                     mode=mode,
                     epoch=epoch,
                     ticket=ticket,
                     **state,
                 )
             )
-            await asyncio.sleep(0.08)
+            await asyncio.sleep(0.08 if control else 0.15)
 
     task = asyncio.create_task(publish())
     try:
