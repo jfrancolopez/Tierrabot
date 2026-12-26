@@ -1,5 +1,9 @@
 # Progress
 
+## M2.4 / M2.5
+
+First slice: 10 geometry tests passed with Shapely 2.1.2, including concavity, disconnected passages, multiple piers and complete swept-envelope checks. Three initial corner fixtures used oblique headings incompatible with the configured placement margin; corrected to cardinal headings without relaxing validation. Next: test mission execution, loss of authority and deployment preflight. Docker API still permission denied, isolated diagnostic firmware build passed.
+
 ## M2.3 · simulation engine
 
 **Temporary preview updated** after operator release: `6376778-preview` in tmux `tierra-m23-preview`, bound only to `127.0.0.1:18000`. Checked previous simulation idle/disarmed/stationary with no clients. Saved private code and SQLite rollback copy, reused existing storage, verified both keys unchanged, SQLite integrity and inclusion of every previous map and event. New `/health` idle, disarmed, no movement or actuation. Authenticated read-only browser smoke: WebKit `/drive` and `/diagnostics`, Chromium `/studio` and `/settings`, STOP visible on each. No production deployment. Next: operator acceptance using [Drive and Studio](drive-studio.md), then independent network, iPhone and [physical bench](hardware/04-first-telemetry.md) gates.
