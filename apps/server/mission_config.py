@@ -34,7 +34,7 @@ class Options(Strict):
     )
     repeat: Literal["same", "reverse", "alternate", "nearest", "missed"] = "nearest"
     passes: int = Field(default=1, ge=1, le=10)
-    width: float = Field(default=0.4, ge=0.08, le=3)
+    width: float = Field(default=0.4, ge=0.01, le=5)
     offset: float = Field(default=0.25, ge=0, le=3)
     overlap: float = Field(default=0.12, ge=0, le=0.8)
     edge: float = Field(default=0.02, ge=0, le=3)

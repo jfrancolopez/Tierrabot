@@ -72,7 +72,9 @@ class Space:
             )
         self.disconnected = len(parts) - 1
         self.reach = self.work.intersection(
-            self.safe.buffer(math.hypot(opt.offset, opt.width / 2))
+            self.safe.buffer(
+                inflate(math.hypot(opt.offset, opt.width / 2)), quad_segs=8
+            )
         )
         self.station = tuple(opt.station) if opt.station is not None else self.start
         if not self.safe.covers(Point(self.station)):
@@ -223,7 +225,9 @@ def metrics(space, segments, prior):
     overlap = max(0, sum(p.area for p in strips) + prior.area - covered)
     duration = distance / robot.speed + rotation / robot.turn
     station = sum(
-        math.dist(a, space.station) for a, _, work, _ in segments if work
+        sum(math.dist(u, v) for u, v in pairwise([a, *space.path(a, space.station)]))
+        for a, _, work, _ in segments
+        if work
     ) / max(1, len(strips))
     ref = area / opt.width
     costs = dict(
@@ -398,7 +402,7 @@ def plan(definition, start=None, cuts=()):
     if not candidates:
         raise ValueError("No remaining reachable lanes")
     candidates.sort(key=lambda item: item[0]["score"])
-    best, segments, union = candidates[0]
+    _, segments, union = candidates[0]
     grid, hits = raster(space, segments, prior, union)
     # A full bucket returns along the current verified segment to its first
     # endpoint, then along a prevalidated path to the station. Same edges back.

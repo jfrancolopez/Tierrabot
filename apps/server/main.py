@@ -210,7 +210,7 @@ class Control:
     def stop(self, disarm=True):
         self.generation += 1
         self.sim.cancel()
-        if disarm and self.flight.occupied:
+        if disarm and (self.flight.occupied or self.flight.phase == "Ready"):
             self.flight.halt("Interrupted")
         if disarm:
             self.armed = False
@@ -831,7 +831,12 @@ async def browser(ws: WebSocket):
                 await ws.send_json(dict(v=1, type="ack", seq=c.seq, result=result))
             except ValidationError as exc:
                 message = "Rejected or write failed"
-                if isinstance(msg, dict) and msg.get("op") == "configure":
+                if isinstance(msg, dict) and msg.get("op") in (
+                    "configure",
+                    "plan",
+                    "save_mission",
+                    "import_mission",
+                ):
                     error = exc.errors(include_input=False)[0]
                     message = f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
                 await ws.send_json(dict(v=1, type="fault", result=message))

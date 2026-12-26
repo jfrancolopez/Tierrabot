@@ -62,6 +62,16 @@ def test_repeat():
     assert check(fixture(strategy="crosshatch"))["routes"][0]["overlap"] > 0
 
 
+def test_cleanup_retains_prior_cut_and_skips_finished_rows():
+    d = fixture(strategy="cleanup", auto_angle=False)
+    original = plan(d)
+    work = [(a, b) for a, b, active, _ in original["segments"] if active]
+    updated = plan(d, cuts=work[:4])
+    assert updated["initial"] > 0
+    assert sum(active for _, _, active, _ in updated["segments"]) < len(work)
+    assert updated["routes"][0]["covered"] >= original["routes"][0]["covered"] - 1e-6
+
+
 def test_shapes():
     piers = [
         Shape(kind=kind, x=x, y=2, width=0.4, height=0.4)

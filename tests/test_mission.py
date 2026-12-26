@@ -123,3 +123,19 @@ def test_cancel_and_expiry(server):
             break
     assert a.s["phase"] == "Interrupted" and not a.s["moving"]
     a.ws.close()
+
+
+def test_stop_revokes_ready_plan_and_import_is_draft(server):
+    a = Client(server)
+    a.send("take")
+    definition = fixture().model_dump()
+    assert a.send("import_mission", definition=definition, confirmed=True).startswith(
+        "Loaded"
+    )
+    until(a, "Draft")
+    assert a.send("plan", options={}) == "Planning"
+    token = until(a, "Ready")
+    assert a.send("stop") == "Stopped"
+    until(a, "Interrupted")
+    assert a.send("execute", token=token, confirmed=True) != "OK"
+    a.ws.close()

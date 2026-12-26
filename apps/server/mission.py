@@ -67,6 +67,7 @@ class Mission:
         self.moving = False
         self.tick = 0.0
         self.skipped = 0
+        self.cut_index = None
 
     @property
     def running(self):
@@ -176,6 +177,7 @@ class Mission:
             op == "skip"
             and self.phase == "Paused"
             and self.stage == "work"
+            and not self.skipping
             and self.plan["segments"][self.index][2]
         ):
             # No shortcut. Traverse the remainder of the same checked edge dry.
@@ -211,7 +213,7 @@ class Mission:
             return "Invalid mission transition or missing confirmation"
         return "OK"
 
-    def collect(self, sim, a, pos):
+    def collect(self, sim, pos):
         hits = self.plan["hits"][self.index]
         cell = self.plan["grid"]["cell"]
         opt = self.options
@@ -274,11 +276,12 @@ class Mission:
             sim.truth = [*point, h]
             if work:
                 self.work += step
-                if self.crossing == 0 and (not self.cuts or self.cuts[-1][0] != a):
+                if self.cut_index != self.index:
                     self.cuts.append([a, point])
-                elif self.cuts:
+                    self.cut_index = self.index
+                else:
                     self.cuts[-1][1] = point
-                self.collect(sim, a, math.dist(a, point))
+                self.collect(sim, math.dist(a, point))
             if step == length and self.running:
                 self.trace.append(point)
                 if travelling:

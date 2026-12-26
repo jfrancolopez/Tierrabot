@@ -2,6 +2,8 @@
 
 ## M2.4 / M2.5
 
+Studio coverage: TypeScript/Vite build and 64 native tests passed with Chromium and WebKit, including draft import, prior cuts, STOP while Ready and bucket replacement. The first browser assertion expected “Stopped”; the actual interrupted mission correctly reported “Interrupted”. Recheck after changing motion confirmations to keep heartbeats live. The first dry-run at `0ef2559` validated Compose without daemon access. Next: final release dry-run, private preview checks and operator review.
+
 First slice: 10 geometry tests passed with Shapely 2.1.2, including concavity, disconnected passages, multiple piers and complete swept-envelope checks. Three initial corner fixtures used oblique headings incompatible with the configured placement margin; corrected to cardinal headings without relaxing validation. Next: test mission execution, loss of authority and deployment preflight. Docker API still permission denied, isolated diagnostic firmware build passed.
 
 Second slice: 9 mission and simulator tests passed. Exercised verified station return, repeated bucket replacement, execution confirmation, pause, STOP, loss of lease, disconnect, plan invalidation and draft-only reload. Next: Studio browser workflow and full regression.
