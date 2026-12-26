@@ -48,7 +48,7 @@ for n in (1, 5, 10):
 PY
 ```
 
-Native Debian, disposable synthetic fixtures, default options, 16 candidates. Median of three fresh worker calls including startup and result decoding: empty 33 m² **351 ms**, Demo 32.64 m² **421 ms**; peak child RSS 64,112 KiB. Best candidate per strategy on Demo:
+Native Debian, disposable synthetic fixtures, default options, 16 candidates. Median of three fresh worker calls including startup, route diagrams and result decoding at `164c1b9`: empty 33 m² **357 ms**, Demo 32.64 m² **403 ms**; peak child RSS 64,628 KiB. Best candidate per strategy on Demo:
 
 |Strategy|Union m²|Travel m|Empty m|Time s|Cost|
 |---|---:|---:|---:|---:|---:|
