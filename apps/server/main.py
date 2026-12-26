@@ -102,6 +102,7 @@ class Command(Strict):
         "resume",
         "speed",
         "plan",
+        "choose_route",
         "execute",
         "mission_pause",
         "mission_resume",
@@ -155,6 +156,7 @@ class Command(Strict):
     save_profile: bool = False
     scale: float = 1
     options: Options | None = None
+    candidate: int | None = Field(default=None, ge=0, le=15)
     definition: Definition | None = None
     token: str = Field(default="", max_length=32)
     confirmed: bool = False
@@ -428,6 +430,20 @@ class Control:
             self.reset(d.scene, True)
             self.flight = Mission(d.scene, d.options)
             return "Loaded draft · regenerate to run"
+        if c.op == "choose_route":
+            if (
+                m.phase != "Ready"
+                or c.token != m.token
+                or c.candidate is None
+                or c.candidate >= len(m.plan["routes"])
+                or s.paused
+            ):
+                return "Stale or unavailable route"
+            selection = m.plan["routes"][c.candidate]
+            self.flight = Mission(s.scene, m.options)
+            self.mission = self.flight.token
+            self.flight.generate(s.scene, s.truth.copy(), m.cuts, selection)
+            return "Planning"
         if c.op in ("plan", "discard_plan"):
             if m.occupied:
                 return "Cancel current job first"
@@ -492,6 +508,7 @@ class Control:
             return "Observer"
         if op in (
             "plan",
+            "choose_route",
             "execute",
             "mission_pause",
             "mission_resume",

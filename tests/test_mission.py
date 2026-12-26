@@ -139,3 +139,23 @@ def test_stop_revokes_ready_plan_and_import_is_draft(server):
     until(a, "Interrupted")
     assert a.send("execute", token=token, confirmed=True) != "OK"
     a.ws.close()
+
+
+def test_candidate_selection_is_verified_and_revokes_old_token(server):
+    a = Client(server)
+    a.send("take")
+    assert a.send("plan", options={"passes": 2}) == "Planning"
+    old = until(a, "Ready")
+    route = a.s["plan"]["routes"][3]
+    assert route["diagram"][1].startswith("M")
+    assert a.send("choose_route", candidate=3, token="invalid") != "Planning"
+    assert a.send("choose_route", candidate=3, token=old) == "Planning"
+    new = until(a, "Ready")
+    assert old != new and a.s["plan"]["selected"] == 3
+    assert a.s["plan"]["routes"][3] == route
+    assert not a.s["moving"]
+    assert a.send("execute", token=old, confirmed=True) != "OK"
+    assert a.send("execute", token=new, confirmed=True) == "OK"
+    assert a.send("choose_route", candidate=0, token=new) != "Planning"
+    a.send("stop")
+    a.ws.close()

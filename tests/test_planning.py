@@ -90,6 +90,22 @@ def test_shapes():
         fixture([Shape(kind="circle", x=6, y=1, width=1, height=1)])
 
 
+def test_exclusion_detour_and_selected_swath():
+    ring = [[2, 1], [3, 1], [3, 5], [2, 5], [2, 1]]
+    d = fixture(restricted=[ring], station=[4, 3], haul=True)
+    result = check(d)
+    assert result["area"] == pytest.approx(29)
+    route = next(r for r in result["routes"] if r["strategy"] == "crosshatch")
+    chosen = plan(d, selection=route)
+    assert chosen["routes"][chosen["selected"]] == route
+    strips = [sweep(a, b, d.options) for a, b, work, _ in chosen["segments"] if work]
+    assert unary_union(strips).area == pytest.approx(route["covered"])
+    with pytest.raises(ValueError, match="Candidate changed"):
+        plan(d, selection={**route, "score": -1})
+    with pytest.raises(ValueError, match="Station unreachable"):
+        plan(fixture(restricted=[ring], station=[2.5, 3]))
+
+
 @pytest.mark.parametrize(
     "ring",
     [

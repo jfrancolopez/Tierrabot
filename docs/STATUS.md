@@ -2,6 +2,8 @@
 
 ## M2.4 / M2.5
 
+Candidate selection follow-up: 17 geometry and mission tests passed, including detours around drawn exclusions, blocked stations, exact selected swath and old-token rejection. Next: compare and run a lower-ranked route in Chromium and WebKit.
+
 **Current temporary preview:** `8030520-preview` in `tierra-m25-preview`, loopback `127.0.0.1:18000` only. Verified simulation, idle, disarmed, stationary and no established connections before cutover. A private rollback copy includes the previous source, keys and consistent database. Verified integrity, matching rows in every pre-existing table, unchanged credentials, mission draft, four routes and manifest. Authenticated observer checks passed on WebKit Drive (no Studio download) and Chromium Studio (planning disabled for observer). No production change.
 
 Temporary rollback: while both temporary runtimes survive, isolate access, release, close clients, verify idle and zero connections and back up current data. Stop only the new tmux session with Ctrl-C. Run the prior `6376778-preview` directory with its original sibling `lib` and `preview` paths, simulation mode, loopback origin and port as below, setting `TIERRA_VERSION=6376778-preview`. Preserve the new database; the older code ignores `missions`. The new version's `rollback/` contains the pre-cutover snapshot for offline recovery only.

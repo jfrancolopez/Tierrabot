@@ -84,13 +84,13 @@ class Mission:
         self.moving = False
         self.serial += 1
 
-    def generate(self, scene, pose, cuts):
+    def generate(self, scene, pose, cuts, selection=None):
         self.phase = "Planning"
         self.trace = [pose[:2]]
         self.cuts = cuts
-        self.job = asyncio.create_task(self.generate_async(scene, pose))
+        self.job = asyncio.create_task(self.generate_async(scene, pose, selection))
 
-    async def generate_async(self, scene, pose):
+    async def generate_async(self, scene, pose, selection):
         try:
             result = await worker(
                 dict(
@@ -99,6 +99,7 @@ class Mission:
                     ).model_dump(),
                     start=pose,
                     cuts=self.cuts,
+                    selection=selection,
                 )
             )
             if self.phase != "Planning":

@@ -381,7 +381,22 @@ def raster(space, segments, prior, union):
     return dict(cell=step, cols=cols, base="".join(cells)), hits
 
 
-def plan(definition, start=None, cuts=()):
+def diagram(scene, segments):
+    """Compact first-pass thumbnail coordinates; never used for execution."""
+    scale = 120 / max(scene.width, scene.height)
+
+    def point(p):
+        return f"{round(p[0] * scale)},{round((scene.height - p[1]) * scale)}"
+
+    paths = [[], []]
+    for a, b, work, lap in segments:
+        if lap != 1:
+            break
+        paths[int(work)].append(f"M{point(a)}L{point(b)}")
+    return ["".join(parts) for parts in paths]
+
+
+def plan(definition, start=None, cuts=(), selection=None):
     scene, opt = definition.scene, definition.options
     space = Space(scene, opt, start or scene.start)
     prior = sh.union_all(
@@ -402,7 +417,17 @@ def plan(definition, start=None, cuts=()):
     if not candidates:
         raise ValueError("No remaining reachable lanes")
     candidates.sort(key=lambda item: item[0]["score"])
-    _, segments, union = candidates[0]
+    for summary, path, _ in candidates:
+        summary["diagram"] = diagram(scene, path)
+    selected = 0
+    if selection is not None:
+        selected = next(
+            (i for i, (summary, _, _) in enumerate(candidates) if summary == selection),
+            None,
+        )
+        if selected is None:
+            raise ValueError("Candidate changed; compare routes again")
+    _, segments, union = candidates[selected]
     grid, hits = raster(space, segments, prior, union)
     # A full bucket returns along the current verified segment to its first
     # endpoint, then along a prevalidated path to the station. Same edges back.
@@ -411,6 +436,7 @@ def plan(definition, start=None, cuts=()):
     ]
     return dict(
         routes=[x[0] for x in candidates],
+        selected=selected,
         segments=segments,
         grid=grid,
         hits=hits,
@@ -434,6 +460,7 @@ if __name__ == "__main__":
             Definition.model_validate(request["definition"]),
             request["start"],
             request["cuts"],
+            request.get("selection"),
         )
         json.dump(result, sys.stdout, allow_nan=False, separators=(",", ":"))
     except (ValueError, sh.GEOSException, MemoryError) as exc:
