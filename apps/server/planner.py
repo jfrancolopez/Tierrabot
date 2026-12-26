@@ -403,8 +403,7 @@ def plan(definition, start=None, cuts=()):
     # A full bucket returns along the current verified segment to its first
     # endpoint, then along a prevalidated path to the station. Same edges back.
     hauls = [
-        space.path(a, space.station) if opt.haul and work else []
-        for a, _, work, _ in segments
+        space.path(a, space.station) if opt.haul else [] for a, _, work, _ in segments
     ]
     return dict(
         routes=[x[0] for x in candidates],

@@ -96,6 +96,12 @@ def test_modes(server, tmp_path):
             "pause",
             "speed",
             "trail",
+            "execute",
+            "plan",
+            "mission_resume",
+            "dispatch",
+            "skip",
+            "load_mission",
         ):
             assert a.send(op) == "Read-only BENCH"
         a.ws.close()

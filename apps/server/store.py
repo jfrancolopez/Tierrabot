@@ -42,7 +42,16 @@ class Store:
             CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,body TEXT);
             CREATE TABLE IF NOT EXISTS scenarios(name TEXT PRIMARY KEY,body TEXT,active INTEGER);
             CREATE TABLE IF NOT EXISTS robots(name TEXT PRIMARY KEY,body TEXT);
+            CREATE TABLE IF NOT EXISTS missions(name TEXT PRIMARY KEY,body TEXT);
             """)
+
+    def missions(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            return dict(db.execute("SELECT name,body FROM missions ORDER BY name"))
+
+    def save_mission(self, name, body):
+        with closing(sqlite3.connect(self.path, timeout=0.15)) as db, db:
+            db.execute("INSERT OR REPLACE INTO missions VALUES(?,?)", (name, body))
 
     def library(self):
         with closing(sqlite3.connect(self.path)) as db:

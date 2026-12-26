@@ -16,6 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
 
 from .bench import Bench
+from .mission import Mission
+from .mission_config import Definition, Options
 from .scenario import Robot, Scenario
 from .sim import Sim
 from .store import Length, Map, Name, Store, Strict
@@ -99,6 +101,18 @@ class Command(Strict):
         "pause",
         "resume",
         "speed",
+        "plan",
+        "execute",
+        "mission_pause",
+        "mission_resume",
+        "dispatch",
+        "replace",
+        "skip",
+        "cancel_mission",
+        "save_mission",
+        "load_mission",
+        "import_mission",
+        "discard_plan",
     ]
     direction: Literal["forward", "reverse", "left", "right"] = "forward"
     cap: int = Field(default=30, ge=5, le=100)
@@ -114,6 +128,16 @@ class Command(Strict):
             "Reference detail",
             "Preparation",
             "Undo",
+            "Soft dirt",
+            "Hard soil",
+            "Excessive wheel slip",
+            "Obstacle encountered",
+            "Wall reached",
+            "Area completed",
+            "Missed area",
+            "Collection station",
+            "Reference correction",
+            "Correction",
         ]
         | None
     ) = None
@@ -130,6 +154,10 @@ class Command(Strict):
     scene: Scenario | None = None
     save_profile: bool = False
     scale: float = 1
+    options: Options | None = None
+    definition: Definition | None = None
+    token: str = Field(default="", max_length=32)
+    confirmed: bool = False
 
 
 class Control:
@@ -164,6 +192,8 @@ class Control:
             marks=[],
         )
         self.sim = Sim(selected)
+        self.flight = Mission(selected)
+        self.saved = db.missions()
         self.owner = None
         self.armed = False
         self.generation = 0
@@ -180,6 +210,8 @@ class Control:
     def stop(self, disarm=True):
         self.generation += 1
         self.sim.cancel()
+        if disarm and self.flight.occupied:
+            self.flight.halt("Interrupted")
         if disarm:
             self.armed = False
             self.sim.pickup = False
@@ -191,6 +223,10 @@ class Control:
             self.owner = None
         if s.direction:
             s.advance(now)
+        if self.flight.running:
+            self.flight.advance(s, now)
+            if not self.flight.running:
+                self.generation += 1
         if self.sampled is not s.ranges:
             self.sampled = s.ranges
             self.observed = time.time()
@@ -204,7 +240,8 @@ class Control:
             driver=self.owner == epoch,
             taken=bool(self.owner),
             armed=self.armed,
-            moving=s.direction,
+            moving="mission" if self.flight.running else s.direction,
+            phase=self.flight.phase,
             pose=s.pose,
             truth=s.truth,
             run=self.run,
@@ -237,7 +274,19 @@ class Control:
             events=[
                 {
                     k: e[k]
-                    for k in ("id", "label", "time", "target", "note", "clearance")
+                    for k in (
+                        "id",
+                        "label",
+                        "time",
+                        "target",
+                        "note",
+                        "clearance",
+                        "pose",
+                        "mission",
+                        "pass_number",
+                        "scenario",
+                    )
+                    if k in e
                 }
                 for e in self.events[:15]
             ],
@@ -248,6 +297,7 @@ class Control:
         self.stop()
         previous = self.sim
         self.sim = Sim(scene)
+        self.flight = Mission(scene, self.flight.options if not restart else None)
         if not restart:
             self.sim.scale = previous.scale
             self.sim.fault = previous.fault
@@ -281,6 +331,10 @@ class Control:
         s = self.sim
         if not c.id or not c.label:
             return "Missing label or ID"
+        if c.label == "Correction" and (
+            not c.note.strip() or not any(e["id"] == c.target for e in self.events)
+        ):
+            return "Choose an event and enter a correction"
         if c.label in ("Undo", "Reference detail"):
             match = next((e for e in self.events if e["id"] == c.target), None)
             if (
@@ -310,7 +364,9 @@ class Control:
             robot=s.robot.name,
             role="driver" if epoch == self.owner else "observer",
             mission=self.mission,
-            pass_number=self.lap,
+            pass_number=self.flight.lap or self.lap,
+            settings=self.flight.options.model_dump(),
+            progress=self.flight.index,
             cycle=self.cycle,
             map=self.doc["revision"],
             calibration=s.robot.model_dump(),
@@ -338,6 +394,67 @@ class Control:
             self.lap += 1
         return "Recorded"
 
+    async def mission_command(self, c, now):
+        m = self.flight
+        s = self.sim
+        if c.op == "cancel_mission":
+            self.stop()
+            m.halt("Cancelled")
+            return "Cancelled"
+        if self.armed or s.direction or updating():
+            return "Disarm and stop before planning"
+        if c.op == "save_mission":
+            if m.running or not c.name.strip() or not c.options:
+                return "Stop and name the mission"
+            if len(self.saved) >= 64 and c.name not in self.saved:
+                return "Library full"
+            body = Definition(scene=s.scene, options=c.options).model_dump_json()
+            await asyncio.to_thread(self.db.save_mission, c.name, body)
+            self.saved[c.name] = body
+            m.serial += 1
+            return "Mission saved"
+        if c.op in ("load_mission", "import_mission"):
+            if m.occupied or not c.confirmed:
+                return "Cancel mission before loading"
+            d = (
+                c.definition
+                if c.op == "import_mission"
+                else Definition.model_validate_json(self.saved[c.name])
+                if c.name in self.saved
+                else None
+            )
+            if not d:
+                return "Unknown mission"
+            self.reset(d.scene, True)
+            self.flight = Mission(d.scene, d.options)
+            return "Loaded draft · regenerate to run"
+        if c.op in ("plan", "discard_plan"):
+            if m.occupied:
+                return "Cancel current job first"
+            if not c.options:
+                return "Missing options"
+            if s.paused or s.fault != "normal" or s.robot.slip or s.pose != s.truth:
+                return "Restart in normal simulation without slip"
+            previous = (
+                m.cuts
+                if (c.options.width, c.options.offset)
+                == (m.options.width, m.options.offset)
+                else []
+            )
+            self.flight = Mission(s.scene, c.options)
+            self.mission = self.flight.token
+            if c.op == "plan":
+                self.flight.generate(s.scene, s.truth.copy(), previous[-1600:])
+                return "Planning"
+            self.flight.cuts = previous
+            return "Draft"
+        if c.token != m.token:
+            return "Stale mission"
+        result = m.action(c.op, c.confirmed, now)
+        if result == "OK":
+            self.generation += 1
+        return result
+
     async def command(self, c, epoch, fresh):
         now = clock()
         self.update(now)
@@ -346,10 +463,20 @@ class Control:
         if op == "stop":
             self.stop()
             return "Stopped"
-        urgent = op == "event" and c.label in ("Bucket full", "Stuck")
-        if urgent:
+        m = self.flight
+        urgent = op == "event" and c.label in (
+            "Bucket full",
+            "Stuck",
+            "Obstacle encountered",
+            "Wall reached",
+        )
+        if urgent and c.label == "Bucket full" and m.full(s):
+            self.generation += 1
+        elif urgent:
             self.stop()
         if op == "cancel" and self.owner == epoch:
+            if m.running:
+                m.halt("Paused")
             self.stop(False)
             return "OK"
         if not fresh:
@@ -363,6 +490,29 @@ class Control:
             self.last_seen = now
         if self.owner != epoch and not urgent:
             return "Observer"
+        if op in (
+            "plan",
+            "execute",
+            "mission_pause",
+            "mission_resume",
+            "replace",
+            "dispatch",
+            "skip",
+            "cancel_mission",
+            "save_mission",
+            "load_mission",
+            "import_mission",
+            "discard_plan",
+        ):
+            return await self.mission_command(c, now)
+        if m.occupied and op not in ("event", "take", "release", "pause"):
+            return "Mission active · cancel first"
+        if (
+            op in ("motion", "align", "load", "import", "fault", "undo", "mark")
+            and m.plan
+        ):
+            self.flight = Mission(s.scene, m.options)
+            self.flight.cuts = m.cuts
         if op == "release":
             if self.armed or s.direction:
                 return "Disarm first"
@@ -391,6 +541,10 @@ class Control:
         elif op == "event":
             return await self.event(c, epoch, now)
         elif op == "pause":
+            if m.running:
+                m.halt("Paused")
+                self.generation += 1
+                return "Paused"
             self.stop()
             s.paused = True
         elif s.direction:
@@ -543,7 +697,7 @@ async def health():
         "idle": idle,
         "version": version,
         "armed": bool(control and control.armed),
-        "moving": bool(control and control.sim.direction),
+        "moving": bool(control and (control.sim.direction or control.flight.running)),
         "actuation": False,
     }
 
@@ -591,9 +745,12 @@ async def browser(ws: WebSocket):
     epoch = secrets.token_hex(12)
     seq = 0
     tickets = {}
+    studio = False
 
     async def publish():
         revision = None
+        sent = None
+        heat = 0.0
         compact = ws.query_params.get("compact") == "1"
         while True:
             ticket = secrets.token_hex(8)
@@ -605,6 +762,24 @@ async def browser(ws: WebSocket):
             )
             if compact and control:
                 revision = control.revision
+            if control and studio:
+                m = control.flight
+                state["mission"] = m.stats()
+                if sent != (m.token, m.serial):
+                    sent = (m.token, m.serial)
+                    state.update(
+                        plan=m.public(),
+                        options=m.options.model_dump(),
+                        missionNames=list(control.saved),
+                    )
+                    heat = 0
+                if clock() >= heat:
+                    state.update(
+                        heat="".join(m.cells), executed=m.trace[-1800:], trip=m.trip
+                    )
+                    heat = clock() + 0.4
+            else:
+                sent = None
             await ws.send_json(
                 dict(
                     v=1,
@@ -632,6 +807,7 @@ async def browser(ws: WebSocket):
                     and msg.get("v") == 1
                     and msg.get("epoch") == epoch
                 ):
+                    studio = msg.get("studio") is True
                     if (
                         control
                         and control.owner == epoch
