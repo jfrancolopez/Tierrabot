@@ -97,10 +97,8 @@ class Sim:
         lft, right = WHEELS[self.direction]
         lft *= target * r.left * (-1 if r.reverse_left else 1)
         right *= target * r.right * (-1 if r.reverse_right else 1)
-        estimate = integrate(self.pose, lft, right, r)
-        self.distance += math.dist(estimate[:2], self.pose[:2])
-        self.rotation += abs(estimate[2] - self.pose[2])
-        self.pose = estimate
+        before = self.pose
+        estimate = integrate(before, lft, right, r)
         actual = lft * self.random.uniform(0.2, 0.5) if self.fault == "slip" else lft
         candidate = integrate(
             self.truth, actual * (1 - r.slip), right * (1 - r.slip), r
@@ -117,6 +115,11 @@ class Sim:
                 px, py = x - offset * math.sin(a), y + offset * math.cos(a)
                 if 0 <= px < self.scene.width and 0 <= py < self.scene.height:
                     self.covered.add((int(px / self.cell), int(py / self.cell)))
+        elif self.fault == "normal" and not r.slip:
+            estimate = before
+        self.distance += math.dist(estimate[:2], before[:2])
+        self.rotation += abs(estimate[2] - before[2])
+        self.pose = estimate
         self.elapsed += DT
         self.last["applied_ms"] += 10
 

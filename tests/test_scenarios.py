@@ -1,9 +1,12 @@
 import math
 import sqlite3
 import urllib.request
+
 import pytest
-from apps.server.scenario import Scenario, Shape, Robot
+
+from apps.server.scenario import Robot, Scenario, Shape
 from apps.server.sim import Sim
+
 from .conftest import serving
 from .test_sim import Client
 
@@ -103,3 +106,39 @@ def test_routes_and_transfer(server):
     assert b.send("take") == "OK" and not b.read()["armed"]
     a.ws.close()
     b.ws.close()
+
+
+def test_circular_obstacle_and_repeatable_noise():
+    obstacle = Shape(kind="circle", x=1.1, y=0.4, width=0.3, height=0.3)
+    room = Scenario(shapes=[obstacle], robot=Robot(noise=0.01))
+    a, b = Sim(room), Sim(room)
+    for s in [a, b]:
+        s.scale = 5
+        s.move(0, "forward", 100, 500, False)
+        s.advance(0.51)
+        assert 0.68 < s.truth[0] < 0.71 and s.truth == s.pose
+        assert room.clear(s.truth)
+    assert a.ranges == b.ranges
+
+
+def test_robot_profiles(tmp_path):
+    with serving(tmp_path) as server:
+        a = Client(server)
+        a.send("take")
+        assert (
+            a.send(
+                "configure",
+                scene={"robot": {"name": "Test", "bucket_gal": 10, "axle": -0.1}},
+                save_profile=True,
+            )
+            == "Scenario ready"
+        )
+        a.read()
+        assert "Invalid" in a.send("configure", scene={"start": [0, 0, -1]})
+        a.ws.close()
+    with serving(tmp_path) as server:
+        a = Client(server)
+        assert a.s["scene"]["robot"]["axle"] == -0.1
+        assert any(r["name"] == "Test" and r["bucket_gal"] == 10 for r in a.s["robots"])
+        assert all(v is None for v in a.s["scene"]["robot"]["measured"].values())
+        a.ws.close()

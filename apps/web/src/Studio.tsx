@@ -1,0 +1,401 @@
+import { useState } from "react";
+import type { State, Send, Scene, Shape, Pose } from "./types";
+import { degrees, radians, display, units } from "./units";
+import { Num, useUnits, Units } from "./Fields";
+import Controls from "./Controls";
+import MapView from "./MapView";
+import { Maps, Teach } from "./Records";
+
+export default function Studio({ s, send }: { s: State; send: Send }) {
+  return <Workspace key={JSON.stringify(s.scene)} s={s} send={send} />;
+}
+function Workspace({ s, send }: { s: State; send: Send }) {
+  const [unit, setUnit] = useUnits();
+  const [scene, update] = useState(s.scene),
+    [undo, history] = useState<Scene[]>([]),
+    [placing, place] = useState(false);
+  const [preset, choose] = useState("Custom");
+  const locked = !s.driver || s.armed || !!s.moving;
+  function edit(p: Partial<Scene>) {
+    history([...undo.slice(-29), scene]);
+    update({ ...scene, ...p });
+  }
+  function start(p: Pose) {
+    choose("Custom");
+    edit({ start: p });
+  }
+  function corner(name: string) {
+    choose(name);
+    if (name === "Custom") return;
+    const a = scene.start[2],
+      c = Math.abs(Math.cos(a)),
+      b = Math.abs(Math.sin(a)),
+      r = scene.robot;
+    const x = Math.max(0.4, scene.margin + (r.length * c + r.width * b) / 2),
+      y = Math.max(0.4, scene.margin + (r.width * c + r.length * b) / 2);
+    edit({
+      start:
+        name === "Center"
+          ? [scene.width / 2, scene.height / 2, a]
+          : [
+              name.endsWith("right") ? scene.width - x : x,
+              name.startsWith("Top") ? scene.height - y : y,
+              a,
+            ],
+    });
+  }
+  function shape(i: number, p: Partial<Shape>) {
+    edit({
+      shapes: scene.shapes.map((o, j) => (i === j ? { ...o, ...p } : o)),
+    });
+  }
+  function save(next: Scene) {
+    if (next.name !== s.scene.name && s.scenes.includes(next.name)) {
+      alert("Choose an unused scenario name");
+      return;
+    }
+    send("configure", { scene: next });
+    place(false);
+  }
+  const factor = units[unit],
+    area = s.area / factor ** 2;
+  return (
+    <main className="studio">
+      <section className="world">
+        <h2>
+          {scene.name} {undo.length > 0 && "· Draft"}{" "}
+          <small>
+            {display(scene.width, unit)} × {display(scene.height, unit)} {unit}
+          </small>
+        </h2>
+        <MapView
+          s={s}
+          scene={scene}
+          place={
+            placing && !locked
+              ? (x, y) => {
+                  start([+x.toFixed(4), +y.toFixed(4), scene.start[2]]);
+                  place(false);
+                }
+              : undefined
+          }
+        />
+        <div className="stats">
+          <span>
+            Estimate · {display(s.pose[0], unit)}, {display(s.pose[1], unit)}{" "}
+            {unit} · {degrees(s.pose[2]).toFixed(1)}°
+          </span>
+          <span>
+            Travel · {display(s.distance, unit)} {unit}
+          </span>
+          <span>Motion · {s.elapsed.toFixed(2)} s</span>
+          <span>Rotation · {degrees(s.rotation).toFixed(1)}°</span>
+          <span>
+            Sim. coverage ≈ {area.toFixed(2)} {unit}² ·{" "}
+            {((100 * s.area) / s.scene.width / s.scene.height).toFixed(1)}%
+          </span>
+        </div>
+        <p>
+          Mint estimate · Blue truth · Gold start · White home. Dashed beams: no
+          echo. Coverage layer shows recent swath.
+        </p>
+      </section>
+      <aside>
+        <Controls s={s} send={send} />
+        <details open>
+          <summary>Simulator · {s.scale}×</summary>
+          <div className="wrap">
+            <button
+              disabled={!s.driver}
+              onClick={() => send(s.paused ? "resume" : "pause")}
+            >
+              {s.paused ? "Resume simulation" : "Pause"}
+            </button>
+            <select
+              aria-label="Simulation speed"
+              disabled={locked}
+              value={s.scale}
+              onChange={(e) => send("speed", { scale: +e.target.value })}
+            >
+              {[0.25, 0.5, 1, 2, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}×
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Fault"
+              disabled={!s.driver || !!s.moving}
+              value={s.fault}
+              onChange={(e) => send("fault", { fault: e.target.value })}
+            >
+              {["normal", "slip", "blocked"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </div>
+          <button disabled={locked} onClick={() => send("reset")}>
+            Reset to start
+          </button>
+          <button disabled={locked} onClick={() => send("trail")}>
+            Clear trail
+          </button>
+          <button disabled={locked} onClick={() => send("restart")}>
+            Restart simulation
+          </button>
+          <button
+            disabled={!s.driver || !!s.moving}
+            onClick={() => send("mark")}
+          >
+            + Marker
+          </button>
+          <button
+            disabled={!s.driver || !!s.moving}
+            onClick={() => send("mark", { kind: "home" })}
+          >
+            Set current as home
+          </button>
+          <p>
+            Disarm to reset or edit. Arrows / WASD move · Space stops · Esc
+            cancels.
+          </p>
+        </details>
+        <details>
+          <summary>Scenario & start</summary>
+          <Units unit={unit} set={setUnit} />
+          <fieldset disabled={locked}>
+            <label>
+              Load scenario
+              <select
+                value=""
+                onChange={(e) => {
+                  if (
+                    e.target.value &&
+                    confirm(
+                      "Reload saved scenario and reset simulation? Unsaved edits will be lost.",
+                    )
+                  ) {
+                    history([]);
+                    update(s.scene);
+                    send("select", { name: e.target.value });
+                  }
+                }}
+              >
+                <option value="">Choose…</option>
+                {s.scenes.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                save(scene);
+              }}
+            >
+              <label>
+                Scenario name
+                <input
+                  required
+                  maxLength={40}
+                  value={scene.name}
+                  onChange={(e) => edit({ name: e.target.value })}
+                />
+              </label>
+              {(["width", "height", "margin", "grid"] as const).map((k) => (
+                <Num
+                  key={k}
+                  title={
+                    {
+                      width: "Room width",
+                      height: "Room length",
+                      margin: "Wall margin",
+                      grid: "Grid",
+                    }[k]
+                  }
+                  value={scene[k]}
+                  unit={unit}
+                  min={k === "margin" ? 0 : 0.001}
+                  set={(n) => edit({ [k]: n })}
+                />
+              ))}
+              <Num
+                title="Random seed"
+                value={scene.seed}
+                min={0}
+                step="1"
+                set={(seed) => edit({ seed })}
+              />
+              <label>
+                Starting position
+                <select
+                  aria-label="Starting position"
+                  value={preset}
+                  onChange={(e) => corner(e.target.value)}
+                >
+                  {[
+                    "Bottom left",
+                    "Bottom right",
+                    "Top left",
+                    "Top right",
+                    "Center",
+                    "Custom",
+                  ].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <Num
+                title="Start X"
+                unit={unit}
+                value={scene.start[0]}
+                set={(x) => start([x, scene.start[1], scene.start[2]])}
+              />
+              <Num
+                title="Start Y"
+                unit={unit}
+                value={scene.start[1]}
+                set={(y) => start([scene.start[0], y, scene.start[2]])}
+              />
+              <Num
+                title="Heading °"
+                min={0}
+                max={359}
+                step="1"
+                value={degrees(scene.start[2])}
+                set={(a) => start([scene.start[0], scene.start[1], radians(a)])}
+              />
+              <button
+                type="button"
+                aria-pressed={placing}
+                onClick={() => place(!placing)}
+              >
+                {placing ? "Cancel placement" : "Pick start on map"}
+              </button>
+              <button className="primary">Save as starting position</button>
+            </form>
+            <button
+              onClick={() => {
+                const name = prompt("New scenario name");
+                if (name && name !== scene.name) save({ ...scene, name });
+              }}
+            >
+              Duplicate
+            </button>
+            <button
+              onClick={() => {
+                if (
+                  confirm(
+                    "Replace this scenario with demo defaults and restart? Saved maps remain.",
+                  )
+                )
+                  save({ ...s.defaults, name: s.scene.name });
+              }}
+            >
+              Reset scenario
+            </button>
+          </fieldset>
+        </details>
+        <details>
+          <summary>
+            Map editor · {scene.shapes.length}{" "}
+            {scene.shapes.length === 1 ? "object" : "objects"}
+          </summary>
+          <fieldset disabled={locked}>
+            {(["rectangle", "circle"] as const).map((kind) => (
+              <button
+                key={kind}
+                onClick={() =>
+                  edit({
+                    shapes: [
+                      ...scene.shapes,
+                      {
+                        kind,
+                        x: scene.width / 2,
+                        y: scene.height / 2,
+                        width: 0.5,
+                        height: 0.5,
+                        exclusion: false,
+                      },
+                    ],
+                  })
+                }
+              >
+                Add {kind}
+              </button>
+            ))}
+            {scene.shapes.map((o, i) => (
+              <details key={i}>
+                <summary>
+                  {i + 1} · {o.kind} {o.exclusion ? "exclusion" : "obstacle"}
+                </summary>
+                {(["x", "y", "width", "height"] as const).map((k) =>
+                  o.kind === "circle" && k === "height" ? null : (
+                    <Num
+                      title={
+                        k === "width" && o.kind === "circle" ? "Diameter" : k
+                      }
+                      key={k}
+                      unit={unit}
+                      value={o[k]}
+                      min={0.001}
+                      set={(n) => shape(i, { [k]: n })}
+                    />
+                  ),
+                )}
+                <label>
+                  Exclusion zone
+                  <input
+                    type="checkbox"
+                    checked={o.exclusion}
+                    onChange={(e) => shape(i, { exclusion: e.target.checked })}
+                  />
+                </label>
+                <button
+                  onClick={() =>
+                    edit({ shapes: scene.shapes.filter((_, j) => j !== i) })
+                  }
+                >
+                  Delete object
+                </button>
+              </details>
+            ))}
+            <button className="primary" onClick={() => save(scene)}>
+              Save scenario & restart
+            </button>
+          </fieldset>
+        </details>
+        {undo.length > 0 && (
+          <button
+            disabled={locked}
+            onClick={() => {
+              update(undo.at(-1)!);
+              history(undo.slice(0, -1));
+              choose("Custom");
+            }}
+          >
+            Undo edit
+          </button>
+        )}
+        <Maps s={s} send={send} />
+        <details>
+          <summary>Teach history</summary>
+          <Teach s={s} send={send} />
+        </details>
+        <details>
+          <summary>Simulation diagnostics</summary>
+          <p>
+            {s.scene.robot.name} · {s.version}
+          </p>
+          <p>
+            Truth (m, rad) {s.truth.map((n) => n.toFixed(3)).join(", ")} ·
+            sampled {new Date(s.sampled * 1000).toLocaleTimeString()}
+          </p>
+          <p>
+            Use Settings for robot profiles or Diagnostics for a sensor check.
+          </p>
+        </details>
+      </aside>
+    </main>
+  );
+}

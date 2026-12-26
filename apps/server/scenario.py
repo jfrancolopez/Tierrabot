@@ -55,7 +55,7 @@ class Robot(Strict):
     )
     range_m: float = Field(default=4, ge=0.02, le=50)
     noise: float = Field(default=0, ge=0, le=1)
-    conveyor: Length | None = None
+    conveyor: float | None = Field(default=None, ge=0.01, le=5)
     bucket_gal: Literal[5, 10] = 5
     battery_wh: Positive | None = None
     measured: Calibration = Calibration()

@@ -4,6 +4,8 @@
 
 Additive SQLite scenario/profile tables; legacy map revisions remain annotation documents. `pytest` simulator, scenario, fake interlock and bench suites: **39 passed** with private dependencies, Chromium and native fake pins. Docker API still denied, `pio` absent. Next: exercise the split clients and real-time telemetry.
 
+Drive and Studio build passed TypeScript/Vite. Chromium and WebKit exercised mobile controls, desktop Chromium exercised keyboard and scenario/profile editing. Temporary Debian libraries loaded privately, no changes to system packages. Next: full regression, bench loss tests, sizing, preview safety check.
+
 ## M2.2 · 2026-12-25 · Debian simulator preview verified
 
 **First open gate: [administrator installation](deployment/02-linux-server.md).** Production was not started. VM `tierrabot`, jfranco (1000, sudo, no Docker group), Debian 13.8 amd64, 4 CPUs, 3.8 GiB RAM (3.0 available initially), 55 GiB free on 60 GiB root. `ens18` 10.0.0.120 via 10.0.0.1. QEMU agent active. Hypervisor, routing policies and laptop reachability not inspected. Clean `main` = local `origin/main` at `dfd3a35` on entry, `git fsck --no-dangling` clean. No Git remote change.
