@@ -2,6 +2,8 @@
 
 ## M2.4 / M2.5
 
+Bucket follow-up: the 5× station round-trip test verifies every automatic checkpoint against its exact filling crossing within 0.1 µm in the mathematical model. Recorded repeat results for 1, 5 and 10 passes in [coverage](coverage.md). Next: full regression and operator verification with disposable scenarios.
+
 Studio route gallery: TypeScript/Vite build and both coverage browser tests passed. Initial assertions looked inside the collapsed comparison after selection; tests now reopen it before inspecting the selected row. Chromium desktop and 390 px touch WebKit ran route #3, preview, pause, bucket replacement, resume and STOP. Local synthetic screenshots: `.local/m23/chromium-routes.png` and `.local/m23/webkit-routes.png`. Next: full suite, Debian policy checks and guarded preview refresh.
 
 Candidate selection follow-up: 17 geometry and mission tests passed, including detours around drawn exclusions, blocked stations, exact selected swath and old-token rejection. Next: compare and run a lower-ranked route in Chromium and WebKit.

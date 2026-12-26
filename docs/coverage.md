@@ -29,9 +29,24 @@ The worker has 18 CPU seconds, 22 seconds wall time and a 768 MiB address-space 
 
 Live heat uses cell centres spaced by max(4 cm, longest room dimension / 140). Green means one crossing, blue repeated, amber missed, grey outside estimated reach, red restricted. Sampling can miss thin features. The estimate of reachable area is an upper bound. Coverage history uses up to the last 1,600 actual working strips on replan with unchanged width and offset; resets and definition loads clear it. Skipped work earns no coverage. A new plan resets bucket counters. Saved drafts contain scenario and settings; export omits measured calibration. No checkpoints, authority or execution state survive restart.
 
-Volume per eligible crossing in litres = cell area × assumed depth × efficiency × expansion × 1,000. Default collection counts new cells only. Capacity is US gallons × 3.785411784 × usable fraction. Bucket detection is quantized to crossings and ticker updates. A station trip retraces the current line to its start, follows checked connectors and reverses to the checkpoint. All amounts are estimates. Teach observations are contextual notes; inspect the map and decide whether to change exclusions or run cleanup. They never authorize motion.
+Volume per eligible crossing in litres = cell area × assumed depth × efficiency × expansion × 1,000. Default collection counts new cells only. Capacity is US gallons × 3.785411784 × usable fraction. The simulated pose stops at the crossing that fills the bucket, including at 5× speed. Volume is quantized to a whole cell and may exceed capacity by up to one cell. A station trip retraces the current line to its start, follows checked connectors and reverses to the checkpoint. All amounts are estimates. Teach observations are contextual notes; inspect the map and decide whether to change exclusions or run cleanup. They never authorize motion.
 
 ## Local measurements
+
+Repeat comparison on the empty 33 m² fixture (`strategy="parallel"`, other defaults). One pass covered 85.09% with 4.35 m empty travel. At five and ten passes, `same` used 38.68 and 81.58 m empty travel at 85.09%. `nearest` used 24.71 and 46.17 m at 92.73%. `missed` finished after four productive passes in both runs: 20.42 m empty at 92.73%. The pass count is a maximum in missed mode.
+
+Reproduce from the checkout with the native test dependencies:
+
+```bash
+OPENBLAS_NUM_THREADS=1 python3 - <<'PY'
+from tests.test_planning import fixture
+from apps.server.planner import plan
+for n in (1, 5, 10):
+    for mode in ("same", "nearest", "missed"):
+        route = plan(fixture(strategy="parallel", passes=n, repeat=mode))["routes"][0]
+        print(n, mode, route["passes"], round(route["empty"], 2), round(route["percent"], 2))
+PY
+```
 
 Native Debian, disposable synthetic fixtures, default options, 16 candidates. Median of three fresh worker calls including startup and result decoding: empty 33 m² **351 ms**, Demo 32.64 m² **421 ms**; peak child RSS 64,112 KiB. Best candidate per strategy on Demo:
 

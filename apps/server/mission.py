@@ -214,12 +214,13 @@ class Mission:
             return "Invalid mission transition or missing confirmation"
         return "OK"
 
-    def collect(self, sim, pos):
+    def collect(self, pos):
+        """Return the first full crossing, before advancing the simulated pose."""
         hits = self.plan["hits"][self.index]
         cell = self.plan["grid"]["cell"]
         opt = self.options
         while self.crossing < len(hits) and hits[self.crossing][0] <= pos + 1e-8:
-            _, i = hits[self.crossing]
+            crossing, i = hits[self.crossing]
             self.crossing += 1
             old = self.cells[i] in ("1", "2")
             self.cells[i] = "2" if old else "1"
@@ -230,8 +231,8 @@ class Mission:
                 self.total += litres
                 self.bucket += litres
                 if self.bucket >= self.capacity:
-                    self.full(sim)
-                    break
+                    return crossing
+        return None
 
     def advance(self, sim, now):
         if not self.running:
@@ -266,6 +267,12 @@ class Mission:
         else:
             self.turning = False
             step = min(length, dt * r.speed)
+            full_at = None
+            if work:
+                along = math.dist(a, [x, y])
+                full_at = self.collect(along + step)
+                if full_at is not None:
+                    step = min(step, max(0.0, full_at - along))
             point = (
                 list(b)
                 if step == length
@@ -282,7 +289,8 @@ class Mission:
                     self.cut_index = self.index
                 else:
                     self.cuts[-1][1] = point
-                self.collect(sim, math.dist(a, point))
+                if full_at is not None:
+                    self.full(sim)
             if step == length and self.running:
                 self.trace.append(point)
                 if travelling:

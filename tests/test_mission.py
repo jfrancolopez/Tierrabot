@@ -51,6 +51,9 @@ def test_bucket_roundtrip():
         if m.phase == "Waiting for bucket":
             if m.stage == "dispatch":
                 assert m.checkpoint and m.bucket >= m.capacity
+                a = m.plan["segments"][m.index][0]
+                crossing = m.plan["hits"][m.index][m.crossing - 1][0]
+                assert abs(math.dist(a, m.checkpoint["pose"][:2]) - crossing) < 1e-7
                 assert m.action("dispatch", True, now) == "OK"
             else:
                 assert math.dist(s.truth[:2], [1, 1]) < 1e-6
