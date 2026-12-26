@@ -85,7 +85,7 @@ with login(Path("data/operator").read_text().strip()) as ws:
             assert send("renew") == "OK"
         assert send("stop") == "Stopped"
         read()
-        assert not state["armed"] and state["pose"][0] > 1
+        assert not state["armed"] and state["pose"][0] > 0.4
         assert send("mark") == "OK"
         assert send("save", name="Validation") == "Saved"
     elif phase == "change":
@@ -93,4 +93,4 @@ with login(Path("data/operator").read_text().strip()) as ws:
     else:
         assert "AfterUpdate" not in state["names"]
         assert send("load", name="Validation") == "OK"
-        assert read()["doc"]["marks"][0]["pose"][0] > 1
+        assert read()["doc"]["marks"][0]["pose"][0] > 0.4

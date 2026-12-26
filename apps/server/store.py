@@ -40,7 +40,28 @@ class Store:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS maps(rev INTEGER PRIMARY KEY, body TEXT);
             CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,body TEXT);
+            CREATE TABLE IF NOT EXISTS scenarios(name TEXT PRIMARY KEY,body TEXT,active INTEGER);
+            CREATE TABLE IF NOT EXISTS robots(name TEXT PRIMARY KEY,body TEXT);
             """)
+
+    def library(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            scenes = list(db.execute("SELECT name,body,active FROM scenarios"))
+            robots = dict(db.execute("SELECT name,body FROM robots"))
+            return scenes, robots
+
+    def configure(self, scene, save_profile):
+        with closing(sqlite3.connect(self.path, timeout=0.15)) as db, db:
+            db.execute("UPDATE scenarios SET active=0 WHERE active=1")
+            db.execute(
+                "INSERT OR REPLACE INTO scenarios VALUES(?,?,1)",
+                (scene.name, scene.model_dump_json()),
+            )
+            if save_profile:
+                db.execute(
+                    "INSERT OR REPLACE INTO robots VALUES(?,?)",
+                    (scene.robot.name, scene.robot.model_dump_json()),
+                )
 
     def load(self):
         with closing(sqlite3.connect(self.path)) as db:

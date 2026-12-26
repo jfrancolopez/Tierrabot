@@ -11,11 +11,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
 
 from .bench import Bench
-from .sim import Sim, profile
+from .scenario import Robot, Scenario
+from .sim import Sim
 from .store import Length, Map, Name, Store, Strict
 
 clock = time.monotonic
@@ -89,6 +91,14 @@ class Command(Strict):
         "undo",
         "align",
         "fault",
+        "configure",
+        "select",
+        "reset",
+        "restart",
+        "trail",
+        "pause",
+        "resume",
+        "speed",
     ]
     direction: Literal["forward", "reverse", "left", "right"] = "forward"
     cap: int = Field(default=30, ge=5, le=100)
@@ -117,24 +127,43 @@ class Command(Strict):
     document: Map | None = None
     kind: Literal["marker", "boundary", "exclusion", "close", "home"] = "marker"
     fault: Literal["normal", "blocked", "slip"] = "normal"
+    scene: Scenario | None = None
+    save_profile: bool = False
+    scale: float = 1
 
 
 class Control:
     def __init__(self, db):
         self.db = db
         self.maps, self.events = db.load()
+        demo = Scenario()
+        empty = Scenario(name="Empty crawlspace", shapes=[])
+        self.scenes = {demo.name: demo, empty.name: empty}
+        self.robots = {demo.robot.name: demo.robot}
+        scenes, robots = db.library()
+        selected = demo
+        for name, body, active in scenes:
+            self.scenes[name] = Scenario.model_validate_json(body)
+            if active:
+                selected = self.scenes[name]
+        self.robots.update(
+            {name: Robot.model_validate_json(body) for name, body in robots.items()}
+        )
+        self.revision = 0
+        self.run = 0
+        self.configuring = False
         self.doc = dict(
             version=1,
-            name="Demo",
+            name=selected.name,
             units="m",
             source="demo",
-            width=5,
-            height=6.6,
+            width=selected.width,
+            height=selected.height,
             revision=0,
             time=time.time(),
             marks=[],
         )
-        self.sim = Sim()
+        self.sim = Sim(selected)
         self.owner = None
         self.armed = False
         self.generation = 0
@@ -169,25 +198,40 @@ class Control:
                 if r is not None:
                     self.valid[i] = (now, r)
 
-    def snapshot(self, epoch):
+    def snapshot(self, epoch, revision=None, compact=False):
         s = self.sim
-        return dict(
+        result = dict(
             driver=self.owner == epoch,
             taken=bool(self.owner),
             armed=self.armed,
             moving=s.direction,
             pose=s.pose,
             truth=s.truth,
-            trail=s.trail,
+            run=self.run,
+            scale=s.scale,
+            paused=s.paused,
+            elapsed=s.elapsed,
+            distance=s.distance,
+            rotation=s.rotation,
+            area=min(s.scene.width * s.scene.height, len(s.covered) * s.cell**2),
             ranges=s.ranges,
             sampled=self.observed,
             status=["ok" if r is not None else "unavailable" for r in s.ranges],
             units="cm",
             result=s.result,
-            last=s.last,
             active=s.active,
             pickup=s.pickup,
             fault=s.fault,
+        )
+        if not compact:
+            result.update(trail=s.trail, last=s.last)
+        if revision == self.revision:
+            return result
+        result.update(
+            scene=s.scene.model_dump(),
+            scenes=list(self.scenes),
+            robots=[r.model_dump() for r in self.robots.values()],
+            defaults=Scenario().model_dump(),
             doc=self.doc,
             names=list(self.maps),
             events=[
@@ -198,6 +242,40 @@ class Control:
                 for e in self.events[:15]
             ],
         )
+        return result
+
+    def reset(self, scene, restart):
+        self.stop()
+        previous = self.sim
+        self.sim = Sim(scene)
+        if not restart:
+            self.sim.scale = previous.scale
+            self.sim.fault = previous.fault
+            self.sim.paused = previous.paused
+        if scene.name != previous.scene.name:
+            self.doc = dict(
+                version=1,
+                name=scene.name,
+                source="demo",
+                units="m",
+                marks=[],
+                width=scene.width,
+                height=scene.height,
+                revision=0,
+                time=time.time(),
+            )
+        elif (scene.width, scene.height) != (
+            previous.scene.width,
+            previous.scene.height,
+        ):
+            self.doc.update(width=scene.width, height=scene.height, revision=0)
+        self.start = clock()
+        self.valid = [None, None]
+        self.mission = secrets.token_hex(8)
+        self.lap, self.cycle = 1, 0
+        self.run += 1
+        self.revision += 1
+        self.update(self.start)
 
     async def event(self, c, epoch, now):
         s = self.sim
@@ -219,7 +297,9 @@ class Control:
             ):
                 return "Stop and name reference"
         samples = [
-            None if not v else dict(age=now - v[0], cm=v[1], pose=profile["poses"][i])
+            None
+            if not v
+            else dict(age=now - v[0], cm=v[1], pose=s.robot.sensors[i].model_dump())
             for i, v in enumerate(self.valid)
         ]
         event = dict(
@@ -227,13 +307,14 @@ class Control:
             label=c.label,
             time=time.time(),
             elapsed=now - self.start,
-            robot="demo",
+            robot=s.robot.name,
             role="driver" if epoch == self.owner else "observer",
             mission=self.mission,
             pass_number=self.lap,
             cycle=self.cycle,
             map=self.doc["revision"],
-            calibration=profile["calibration"],
+            calibration=s.robot.model_dump(),
+            scenario=s.scene.name,
             source="simulation",
             note=c.note,
             target=c.target,
@@ -248,6 +329,7 @@ class Control:
         if not await asyncio.to_thread(self.db.write, "event", event):
             return "Duplicate ignored"
         self.events = [event, *self.events[:49]]
+        self.revision += 1
         if c.label == "Emptied":
             self.cycle += 1
             s.active = 0
@@ -269,6 +351,8 @@ class Control:
             self.stop()
         if not fresh:
             return "Expired"
+        if self.configuring and not urgent:
+            return "Saving configuration"
         if (op in ("take", "arm") or (op == "event" and not self.owner)) and updating():
             return "Maintenance lock"
         if op == "take" and not self.owner and not self.armed:
@@ -282,6 +366,8 @@ class Control:
             self.stop()
             self.owner = None
         elif op == "arm":
+            if s.paused:
+                return "Resume first"
             self.armed = True
         elif op == "cancel":
             self.stop(False)
@@ -303,8 +389,53 @@ class Control:
             s.pickup = not s.pickup
         elif op == "event":
             return await self.event(c, epoch, now)
+        elif op == "pause":
+            self.stop()
+            s.paused = True
         elif s.direction:
             return "Busy"
+        elif op in (
+            "configure",
+            "select",
+            "reset",
+            "restart",
+            "trail",
+            "speed",
+            "resume",
+        ):
+            if self.armed or updating():
+                return "Disarm first or check maintenance"
+            if op == "resume":
+                s.paused = False
+            elif op == "speed":
+                if c.scale not in (0.25, 0.5, 1, 2, 5):
+                    return "Invalid speed"
+                s.scale = c.scale
+            elif op == "trail":
+                s.trail = [s.pose]
+                self.run += 1
+            elif op in ("reset", "restart"):
+                self.reset(s.scene, op == "restart")
+            else:
+                scene = c.scene if op == "configure" else self.scenes.get(c.name)
+                if not scene:
+                    return "Unknown scenario"
+                if (scene.name not in self.scenes and len(self.scenes) >= 64) or (
+                    c.save_profile
+                    and scene.robot.name not in self.robots
+                    and len(self.robots) >= 16
+                ):
+                    return "Library full"
+                self.configuring = True
+                try:
+                    await asyncio.to_thread(self.db.configure, scene, c.save_profile)
+                    self.scenes[scene.name] = scene
+                    if c.save_profile:
+                        self.robots[scene.robot.name] = scene.robot
+                    self.reset(scene, True)
+                finally:
+                    self.configuring = False
+                return "Scenario ready"
         elif op == "fault":
             s.fault = c.fault
         elif op == "save":
@@ -315,6 +446,7 @@ class Control:
                 doc["source"] = "manual"
             await asyncio.to_thread(self.db.write, "map", doc)
             self.maps[c.name] = copy.deepcopy(doc)
+            self.revision += 1
             if self.owner == epoch:
                 self.doc = doc
             return "Saved"
@@ -330,6 +462,7 @@ class Control:
                 return "Invalid map"
             self.stop()
             self.doc = copy.deepcopy(doc)
+            self.revision += 1
             if op == "import":
                 self.doc["revision"] = 0
                 if (doc["width"], doc["height"]) != (5, 6.6):
@@ -342,6 +475,7 @@ class Control:
                 return "Mark home first"
             s.pose = home["pose"]
             s.trail = [s.pose]
+            self.run += 1
         elif op in ("mark", "undo"):
             marks = self.doc["marks"]
             if op == "undo":
@@ -367,6 +501,7 @@ class Control:
                         return "Need three vertices of one type"
                 marks.append(dict(kind=c.kind, pose=s.pose, time=time.time()))
             self.doc["revision"] = 0
+            self.revision += 1
         return "OK"
 
 
@@ -454,12 +589,18 @@ async def browser(ws: WebSocket):
     tickets = {}
 
     async def publish():
+        revision = None
+        compact = ws.query_params.get("compact") == "1"
         while True:
             ticket = secrets.token_hex(8)
             tickets[ticket] = (clock(), control.generation if control else 0)
             if len(tickets) > 6:
                 tickets.pop(next(iter(tickets)))
-            state = control.snapshot(epoch) if control else bench.state()
+            state = (
+                control.snapshot(epoch, revision, compact) if control else bench.state()
+            )
+            if compact and control:
+                revision = control.revision
             await ws.send_json(
                 dict(
                     v=1,
@@ -471,7 +612,7 @@ async def browser(ws: WebSocket):
                     **state,
                 )
             )
-            await asyncio.sleep(0.08 if control else 0.15)
+            await asyncio.sleep(0.1 if control else 0.15)
 
     task = asyncio.create_task(publish())
     try:
@@ -508,8 +649,13 @@ async def browser(ws: WebSocket):
                         clock() - issued < 0.32 and generation == control.generation,
                     )
                 await ws.send_json(dict(v=1, type="ack", seq=c.seq, result=result))
+            except ValidationError as exc:
+                message = "Rejected or write failed"
+                if isinstance(msg, dict) and msg.get("op") == "configure":
+                    error = exc.errors(include_input=False)[0]
+                    message = f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                await ws.send_json(dict(v=1, type="fault", result=message))
             except (
-                ValidationError,
                 ValueError,
                 TypeError,
                 sqlite3.Error,
@@ -525,6 +671,16 @@ async def browser(ws: WebSocket):
         if control and control.owner == epoch:
             control.stop()
             control.owner = None
+
+
+@app.get("/drive")
+@app.get("/studio")
+@app.get("/settings")
+@app.get("/diagnostics")
+async def interface():
+    return FileResponse(
+        "apps/web/dist/index.html", headers={"Cache-Control": "no-cache"}
+    )
 
 
 app.mount("/", StaticFiles(directory="apps/web/dist", html=True))

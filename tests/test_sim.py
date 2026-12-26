@@ -25,10 +25,9 @@ def test_sim():
     a = run("slip")
     b = run("blocked")
     assert a.truth == run("slip").truth != a.pose == b.pose == run("normal").pose
-    assert b.truth == [1, 1, 0]
-    assert run("normal").ranges == [360, 360] or all(
-        359 <= r <= 361 for r in run("normal").ranges
-    )
+    assert b.truth == [0.4, 0.4, 0]
+    assert run("normal").ranges == [None, None]  # wall beyond four metres
+    assert run("normal").pose[0] == pytest.approx(0.55)
 
 
 class Client:
