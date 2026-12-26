@@ -125,7 +125,10 @@ async def run(url, device, key, emulate=False):
                 async with connect(
                     url, max_size=512, proxy=None, open_timeout=5, close_timeout=1
                 ) as ws:
-                    await ws.send(json.dumps(dict(v=1, type="hello", key=key)))
+                    hello = dict(v=1, type="hello", key=key)
+                    if not emulate:
+                        hello["uptime"] = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+                    await ws.send(json.dumps(hello))
                     while True:
                         msg = json.loads(await asyncio.wait_for(ws.recv(), 2))
                         expected = dict(

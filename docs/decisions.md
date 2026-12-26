@@ -1,5 +1,8 @@
 # Decisions
 
+- M2.3 replaces M1 fixed geometry with a validated per-scenario room, objects, start and simulation profile snapshot. SQLite adds two tables. Old map revisions stay separate; loading annotations never moves a chassis. Physical measurements are nullable notes only. Simulator speed changes the number of synthetic ticks per real second; expiry, lease, authentication and heartbeat remain on monotonic real time.
+- A single React session serves explicit routes. Compact clients receive changed library, document and event data with telemetry and build bounded trails locally. Full v1 snapshots remain available for compatibility. Future route planning belongs in a cancellable server process. No physical planning or motion.
+
 - M2.2 targets Debian 13. Install a hash-checked Git archive as a root-owned snapshot to separate production from development and avoid deploying SSH credentials. Use a unique Compose project and tag, explicit non-root UID/GID, absolute data mount and root-controlled configuration and backups. Keep the app's existing separate keys in its private data directory. No automated upgrades. M2.3 is the [Drive/Studio split](drive-studio.md); the isolated physical bench gate remains independent.
 
 - One FastAPI process owns one socket-bound lease. No stateful workers. Server-issued tickets bound delayed input; local deadlines bound motion. Stop invalidates tickets. Disconnect requires new login, claim and arm. Loopback HTTP for local development only; LAN clients trust a private CA. No cloud runtime.

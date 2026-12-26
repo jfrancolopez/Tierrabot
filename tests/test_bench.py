@@ -85,7 +85,18 @@ def test_modes(server, tmp_path):
     with serving(tmp_path, "bench") as bench:
         a = Client(bench)
         assert a.s["sample"] is None and a.s["mode"] == "bench"
-        for op in ("arm", "take", "motion", "renew"):
+        for op in (
+            "arm",
+            "take",
+            "motion",
+            "renew",
+            "configure",
+            "reset",
+            "restart",
+            "pause",
+            "speed",
+            "trail",
+        ):
             assert a.send(op) == "Read-only BENCH"
         a.ws.close()
         with connect(bench[0].replace("http", "ws") + "/robot") as ws:

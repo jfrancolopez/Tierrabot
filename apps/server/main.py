@@ -349,6 +349,9 @@ class Control:
         urgent = op == "event" and c.label in ("Bucket full", "Stuck")
         if urgent:
             self.stop()
+        if op == "cancel" and self.owner == epoch:
+            self.stop(False)
+            return "OK"
         if not fresh:
             return "Expired"
         if self.configuring and not urgent:
@@ -369,8 +372,6 @@ class Control:
             if s.paused:
                 return "Resume first"
             self.armed = True
-        elif op == "cancel":
-            self.stop(False)
         elif op in ("motion", "renew"):
             if not self.armed:
                 return "Disarmed"
@@ -558,6 +559,9 @@ async def authenticate(ws, key):
             and isinstance(msg.get("key"), str)
             and secrets.compare_digest(msg["key"].encode(), key.encode())
         ):
+            uptime = msg.get("uptime")
+            if type(uptime) is int and 0 <= uptime <= 2**32:
+                ws.state.uptime = uptime
             return True
     except (ValueError, WebSocketDisconnect, TimeoutError, KeyError):
         pass

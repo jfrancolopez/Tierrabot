@@ -2,6 +2,8 @@
 
 [Start here](docs/START-HERE.md) · [Printable assembly sheet](docs/hardware/00-assembly.md) · [Wiring diagram](docs/hardware/bench.svg) · [Bench reference](docs/hardware/01-bench.md)
 
+[Drive, Studio and scenario controls](docs/drive-studio.md) · [First Pi and Uno session](docs/hardware/04-first-telemetry.md)
+
 Optional US Letter PDF: after `make setup`, run `uv run --no-project --python 3.12 --with markdown==3.9 --with playwright==1.66.1 python deploy/print-bench.py` to create `.local/bench.pdf`. Keep workshop notes private.
 
 Supervised LAN rover prototype. Simulation and read-only USB diagnostics only.
@@ -17,7 +19,7 @@ curl -fsS http://127.0.0.1:8000/health
 cat data/operator
 ```
 
-Open http://127.0.0.1:8000 and paste the key privately. Take control → Arm → tap ↑. Space stops and disarms. Default mode is SIMULATION. Stop one server before starting another. For the diagnostics page with synthetic readings run `make docker-down` then `make bench` with native prerequisites. For Pi USB diagnostics use [trusted LAN bench mode](docs/deployment/03-network-access.md). No motor controls exist in either diagnostics mode.
+Open http://127.0.0.1:8000 and paste the key privately. Take control → Arm → hold ↑, release to cancel. Space stops and disarms. Default mode is SIMULATION. Stop one server before starting another. For the diagnostics page with synthetic readings run `make docker-down` then `make bench` with native prerequisites. For Pi USB diagnostics use [first telemetry](docs/hardware/04-first-telemetry.md). No motor controls exist in either diagnostics mode.
 
 ## Command index
 

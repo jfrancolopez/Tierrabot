@@ -39,6 +39,9 @@ class Bench:
         self.latency = None
         self.sessions = 0
         self.serial_errors = 0
+        self.invalid_frames = 0
+        self.last_error = None
+        self.uptime = None
         self.recoveries = 0
         self.timeline = deque(maxlen=20)
         self.serial = "Unknown"
@@ -74,6 +77,11 @@ class Bench:
             reconnects=max(0, self.sessions - 1),
             recoveries=self.recoveries,
             serialErrors=self.serial_errors,
+            invalidFrames=self.invalid_frames,
+            lastError=self.last_error,
+            uptime=int(self.uptime + now - self.connected)
+            if self.connected and self.uptime is not None
+            else None,
             timeline=list(self.timeline),
         )
 
@@ -82,6 +90,7 @@ class Bench:
             await ws.close(4409)
             return
         self.connected = time.monotonic()
+        self.uptime = getattr(ws.state, "uptime", None) if mode == "bench" else None
         self.sessions += 1
         self.log("Agent connected")
         self.previous = None
@@ -114,6 +123,9 @@ class Bench:
                 if isinstance(pair, LinkFault):
                     if pair.reason != "USB settling":
                         self.serial_errors += 1
+                        self.last_error = pair.reason
+                        if pair.reason == "Invalid serial frame":
+                            self.invalid_frames += 1
                     self.serial_state(pair.reason)
                     self.previous = None
                 else:
@@ -138,6 +150,7 @@ class Bench:
                     self.previous = pair
                 await asyncio.sleep(0.1)
         except (ValueError, TimeoutError, KeyError):
+            self.last_error = "Agent timeout or invalid response"
             self.log("Agent timeout or invalid response")
             await ws.close(4400)
         except WebSocketDisconnect:

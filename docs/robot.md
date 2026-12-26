@@ -1,5 +1,7 @@
 # Track 2 · USB diagnostics only
 
+Start with the [two-sensor walkthrough](hardware/04-first-telemetry.md) for the bench mode prerequisite, wiring and disconnect tests. The temporary simulator cannot accept a Pi connection.
+
 Keep drivers, pack and motors disconnected throughout. No Pi GPIO or serial dongle. Never probe arbitrary serial ports. Unplug USB before moving leads.
 
 1. **Ready — laptop, home.** `ssh-keygen -t ed25519 -f ~/.ssh/tierra_pi` (use an unused name). In Raspberry Pi Imager choose Pi 4, OS Lite 64-bit, verify target microSD before erasing. Customize unique hostname, user, locale, private Wi-Fi/country, SSH public-key only using `~/.ssh/tierra_pi.pub`. Boot Pi alone on verified USB-C supply. Find DHCP lease in router or mDNS. Set `PI` to your user@hostname.local on laptop and server, each with its own authorized SSH key; verify host key at console before accepting.
