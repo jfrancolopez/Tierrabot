@@ -2,6 +2,10 @@
 
 ## M2.3 · simulation engine
 
+**Temporary preview updated** after operator release: `6376778-preview` in tmux `tierra-m23-preview`, bound only to `127.0.0.1:18000`. Checked previous simulation idle/disarmed/stationary with no clients. Saved private code and SQLite rollback copy, reused existing storage, verified both keys unchanged, SQLite integrity and inclusion of every previous map and event. New `/health` idle, disarmed, no movement or actuation. Authenticated read-only browser smoke: WebKit `/drive` and `/diagnostics`, Chromium `/studio` and `/settings`, STOP visible on each. No production deployment. Next: operator acceptance using [Drive and Studio](drive-studio.md), then independent network, iPhone and [physical bench](hardware/04-first-telemetry.md) gates.
+
+Preview rollback while tmpfs survives: release, close clients, verify idle and preserve a fresh snapshot. Stop only `tierra-m23-preview` with Ctrl-C. The previous application remains in the original temporary preview checkout; the versioned `6376778-preview/rollback` directory holds a second source copy and the pre-upgrade database. Restart the original checkout with its existing `preview` data, `MODE=simulation`, `ORIGIN=http://127.0.0.1:18000`, `PYTHONPATH=$PWD/lib`, `TIERRA_VERSION=dfd3a35-preview` and `python3 -m uvicorn apps.server.main:app --host 127.0.0.1 --port 18000 --ws-max-size 32768`. Old code ignores the new tables. Restore the snapshot only after preserving current data offline. Never commit the temporary directory.
+
 Additive SQLite scenario/profile tables; legacy map revisions remain annotation documents. `pytest` simulator, scenario, fake interlock and bench suites: **39 passed** with private dependencies, Chromium and native fake pins. Docker API still denied, `pio` absent. Next: exercise the split clients and real-time telemetry.
 
 Drive and Studio build passed TypeScript/Vite. Chromium and WebKit exercised mobile controls, desktop Chromium exercised keyboard and scenario/profile editing. Temporary Debian libraries loaded privately, no changes to system packages. Next: full regression, bench loss tests, sizing, preview safety check.
