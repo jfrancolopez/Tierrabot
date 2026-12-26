@@ -3,6 +3,7 @@ WORKDIR /web
 COPY apps/web/package*.json ./
 RUN npm ci
 COPY apps/web/index.html apps/web/tsconfig.json ./
+COPY apps/web/public/drive.webmanifest public/
 COPY apps/web/src/*.tsx apps/web/src/*.ts apps/web/src/*.css src/
 RUN npm run build
 FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2 AS tests

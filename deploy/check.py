@@ -22,6 +22,7 @@ def check(root):
         "requirements.txt",
         ".env.example",
         "apps/web/index.html",
+        "apps/web/public/drive.webmanifest",
         "apps/web/package.json",
         "apps/web/package-lock.json",
         "apps/web/tsconfig.json",

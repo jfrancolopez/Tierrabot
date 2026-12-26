@@ -9,6 +9,9 @@ Stop any preview after releasing control. Inspect the [installer](../../deploy/i
 ```bash
 cd ~/Projects/Tierrabot
 git status -sb
+git log -5 --oneline
+bash deploy/release.sh preflight
+less deploy/release.sh
 less deploy/install-debian.sh
 sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 sudo nft list ruleset
@@ -16,20 +19,22 @@ sudo ss -lntup
 sudo systemctl is-active tierra-update.timer tierra-update.service
 ```
 
-Expect inactive timer/service. After review, run the following in Bash. The archive is generated as the SSH user. The script checks its SHA-256 before extraction; it only accepts the reviewed `dfd3a35` snapshot. No Git credentials or working tree files enter the production image. The installer itself is a local change and must be reviewed separately.
+Expect inactive timer/service. Preflight is read-only and reports permissions it cannot inspect. `dry-run` validates a full commit on local main, the selected installer syntax, archive identity and effective Compose syntax. Neither step installs software. Review the full commit, installer, dependencies and build inputs; the archive checksum detects changes but does not authenticate the author. The release wrapper uses the installer from the selected revision. An older commit lacking these release tools cannot bootstrap this procedure.
 
 ```bash
 (
   set -euo pipefail
   cd ~/Projects/Tierrabot
-  sudo -v
-  git archive --format=tar dfd3a352802bd9727b8b6b2546ee61c3a12c50a2 |
-    sudo -n env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin \
-      /bin/bash "$PWD/deploy/install-debian.sh"
+  read -rp 'Reviewed full 40-character Git commit: ' REV
+  bash deploy/release.sh dry-run "$REV"
+  read -rp 'Reviewed dry-run archive SHA256: ' SUM
+  bash deploy/release.sh install "$REV" "$SUM"
+  cd /opt/tierrabot
+  sudo python3 deploy/postcheck.py "$REV"
 )
 ```
 
-First build requires outbound dependency downloads. The installer runs the Docker test stage (including mandatory WebKit), builds the server, creates `tierra-server` without login, installs a root-owned source snapshot in `/opt/tierrabot` and uses a separate Compose project `tierrabot-prod`. `/srv/tierrabot/config/server.env` (0600, linked as `.env`) pins the image, revision, UID/GID, simulation, exact Origin and `/srv/tierrabot/data`. Only that 0700 directory is writable by the app. The existing app generates separate operator and robot keys there. `backups` links to `/srv/tierrabot/backups`; `secrets` remains reserved. Root-only staging and archive paths are printed; keep the verified tar for recovery. Use the current runbook in the development checkout, as the snapshot contains older instructions.
+First build requires outbound dependency downloads. The installer runs the Docker test stage (including mandatory WebKit), builds the server, creates `tierra-server` without login, installs a root-owned source snapshot in `/opt/tierrabot` and uses a separate Compose project `tierrabot-prod`. `/srv/tierrabot/config/server.env` (0600, linked as `.env`) pins the revision-specific local image, UID/GID, simulation, exact Origin and `/srv/tierrabot/data`. Only that 0700 directory is writable by the app. Separate operator and robot keys are generated there. `backups` links to `/srv/tierrabot/backups`; `secrets` remains reserved. Keep the private verified tar, config/release (revision, archive hash, image ID), encrypted backup and cached image together. Limits: two CPU cores, 1 GiB, 128 processes, three 5 MB log files. No automatic pull. The offline rollback guide covers restoring a previous matching image and database. Run postcheck again after a supervised reboot with no clients.
 
 Expect the loopback service to pass health and observer authentication twice, including after restart, with `Integrity OK` from the first backup. Docker's `unless-stopped` policy handles boot. **On failure**, inspect the last completed step, `sudo docker compose ps -a` and private logs from `/opt/tierrabot` if installed. Never clear directories or rerun initialization over partial state. After fixing an interrupted start with verified configuration and built image, use `sudo docker compose up -d --no-build --pull never --wait`. For the separate disposable update/rollback drill run `cd /opt/tierrabot` then `sudo make docker-check` during an idle maintenance window. It builds temporary test images; under sudo its disposable app uses the test runner's UID 0. Production runs with the dedicated UID. Keep the timer off.
 

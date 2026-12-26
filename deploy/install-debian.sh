@@ -1,12 +1,13 @@
 #!/bin/bash
-# First install only. stdin: git archive --format=tar of the reviewed M2.1 release.
+# First install only. Invoke through release.sh with a reviewed commit and tar SHA.
 set -euo pipefail
 umask 077
-rev=dfd3a352802bd9727b8b6b2546ee61c3a12c50a2
-archive_sha=c9baa77306ea596becf5bc997f0b13bc89431db30c0736c6f566246c0628f2e3
+rev=${1:-}
+archive_sha=${2:-}
 app=/opt/tierrabot
 state=/srv/tierrabot
 fail() { echo "Stopped: $*" >&2; exit 1; }
+[[ $rev =~ ^[0-9a-f]{40}$ && $archive_sha =~ ^[0-9a-f]{64}$ ]] || fail "expected full commit and archive SHA256"
 [[ $EUID == 0 && $(hostname -s) == tierrabot && $(dpkg --print-architecture) == amd64 ]] ||
     fail "expected administrator on tierrabot amd64"
 grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || fail "expected Debian 13"
@@ -20,6 +21,9 @@ systemctl is-enabled --quiet docker || fail "check Docker boot policy"
 [[ -z $(ss -H -ltn 'sport = :8000') ]] || fail "port 8000 occupied"
 existing=$(docker ps -aq --filter label=com.docker.compose.project=tierrabot-prod)
 [[ -z $existing ]] || fail "production containers already exist"
+for unit in tierra-update.service tierra-update.timer; do
+    if systemctl is-active --quiet "$unit" || systemctl is-enabled --quiet "$unit"; then fail "disable updater before installation"; fi
+done
 getent passwd tierra-server >/dev/null && fail "review existing service account"
 getent group tierra-server >/dev/null && fail "review existing service group"
 for d in "$app" "$state" "$state"/{data,backups,config,secrets}; do
@@ -35,12 +39,15 @@ stage=$(mktemp -d /opt/.tierra-build-XXXXXXXX)
 echo "Staging in $stage"
 cat > "$stage.tar"
 echo "$archive_sha  $stage.tar" | sha256sum --check -
+[[ $(git get-tar-commit-id < "$stage.tar") == "$rev" ]] || fail "archive revision mismatch"
 (umask 022; tar --no-same-owner -xf "$stage.tar" -C "$stage")
 cd "$stage"
 image=tierrabot-prod:$rev
+[[ -z $(docker image ls -q "$image") ]] || fail "image tag already present; review existing release"
 docker build --target tests -t "tierrabot-prod-tests:$rev" .
 docker run --rm --network none --shm-size=512m "tierrabot-prod-tests:$rev"
 docker build --target server --build-arg VERSION="$rev" -t "$image" .
+image_id=$(docker image inspect --format '{{.Id}}' "$image")
 
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tierra-server
 uid=$(id -u tierra-server)
@@ -71,6 +78,7 @@ DATA_DIR=$state/data
 EOF
 set +C
 ln -s "$state/config/server.env" .env
+printf '%s\n' "$rev" "$archive_sha" "$image_id" > "$state/config/release"
 docker compose config --format json | python3 -c '
 import json, sys
 s = json.load(sys.stdin)["services"]["server"]
@@ -80,7 +88,9 @@ if not (p["host_ip"] == "127.0.0.1" and str(p["published"]) == "8000"
         and v["source"] == "/srv/tierrabot/data" and v["target"] == "/app/data"
         and s["user"] == sys.argv[1] and s["image"] == sys.argv[2]
         and s["environment"] == {"MODE":"simulation","ORIGIN":"http://127.0.0.1:8000"}
-        and s["read_only"] and s["cap_drop"] == ["ALL"] and not s.get("privileged")):
+        and s["read_only"] and s["cap_drop"] == ["ALL"] and not s.get("privileged")
+        and s["restart"]=="unless-stopped" and s["pids_limit"]==128
+        and int(s["mem_limit"])==1073741824 and float(s["cpus"])==2):
     sys.exit("Unexpected Compose configuration")' "$uid:$gid" "$image"
 verify() {
     curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8000/health |
@@ -112,4 +122,5 @@ docker compose restart server
 docker compose up -d --no-build --pull never --wait --wait-timeout 90
 verify
 docker compose ps
+python3 deploy/postcheck.py "$rev"
 echo "Loopback simulator ready. Retain $stage.tar as the reviewed source archive."

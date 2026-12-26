@@ -6,6 +6,8 @@ First slice: 10 geometry tests passed with Shapely 2.1.2, including concavity, d
 
 Second slice: 9 mission and simulator tests passed. Exercised verified station return, repeated bucket replacement, execution confirmation, pause, STOP, loss of lease, disconnect, plan invalidation and draft-only reload. Next: Studio browser workflow and full regression.
 
+M2.4: read-only Debian preflight, Bash syntax, Compose limits and postcheck static validation passed. Docker inspection and protected secrets directory require administrator review. No privileged install or LAN changes. Next: dry-run the final selected release, then administrator inventory and operator-controlled acceptance.
+
 ## M2.3 · simulation engine
 
 **Temporary preview updated** after operator release: `6376778-preview` in tmux `tierra-m23-preview`, bound only to `127.0.0.1:18000`. Checked previous simulation idle/disarmed/stationary with no clients. Saved private code and SQLite rollback copy, reused existing storage, verified both keys unchanged, SQLite integrity and inclusion of every previous map and event. New `/health` idle, disarmed, no movement or actuation. Authenticated read-only browser smoke: WebKit `/drive` and `/diagnostics`, Chromium `/studio` and `/settings`, STOP visible on each. No production deployment. Next: operator acceptance using [Drive and Studio](drive-studio.md), then independent network, iPhone and [physical bench](hardware/04-first-telemetry.md) gates.
