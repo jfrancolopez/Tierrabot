@@ -41,7 +41,11 @@ require(
     and host["NanoCpus"] == 2000000000
     and host["PidsLimit"] == 128
     and host["CapDrop"] == ["ALL"]
-    and host["LogConfig"]["Config"].get("max-size") == "5m",
+    and not host.get("CapAdd")
+    and not host.get("Devices")
+    and "no-new-privileges:true" in host["SecurityOpt"]
+    and host["LogConfig"]["Config"].get("max-size") == "5m"
+    and host["LogConfig"]["Config"].get("max-file") == "3",
     "Runtime limits mismatch",
 )
 data = state / "data"

@@ -18,7 +18,8 @@ docker version --format 'Engine {{.Server.Version}}'
 docker compose version
 docker buildx version
 systemctl is-enabled --quiet docker || fail "check Docker boot policy"
-[[ -z $(ss -H -ltn 'sport = :8000') ]] || fail "port 8000 occupied"
+listeners=$(ss -H -ltn 'sport = :8000')
+[[ -z $listeners ]] || fail "port 8000 occupied"
 existing=$(docker ps -aq --filter label=com.docker.compose.project=tierrabot-prod)
 [[ -z $existing ]] || fail "production containers already exist"
 for unit in tierra-update.service tierra-update.timer; do
@@ -43,7 +44,8 @@ echo "$archive_sha  $stage.tar" | sha256sum --check -
 (umask 022; tar --no-same-owner -xf "$stage.tar" -C "$stage")
 cd "$stage"
 image=tierrabot-prod:$rev
-[[ -z $(docker image ls -q "$image") ]] || fail "image tag already present; review existing release"
+tags=$(docker image ls -q "$image")
+[[ -z $tags ]] || fail "image tag already present; review existing release"
 docker build --target tests -t "tierrabot-prod-tests:$rev" .
 docker run --rm --network none --shm-size=512m "tierrabot-prod-tests:$rev"
 docker build --target server --build-arg VERSION="$rev" -t "$image" .
@@ -79,19 +81,7 @@ EOF
 set +C
 ln -s "$state/config/server.env" .env
 printf '%s\n' "$rev" "$archive_sha" "$image_id" > "$state/config/release"
-docker compose config --format json | python3 -c '
-import json, sys
-s = json.load(sys.stdin)["services"]["server"]
-p, = s["ports"]
-v, = s["volumes"]
-if not (p["host_ip"] == "127.0.0.1" and str(p["published"]) == "8000"
-        and v["source"] == "/srv/tierrabot/data" and v["target"] == "/app/data"
-        and s["user"] == sys.argv[1] and s["image"] == sys.argv[2]
-        and s["environment"] == {"MODE":"simulation","ORIGIN":"http://127.0.0.1:8000"}
-        and s["read_only"] and s["cap_drop"] == ["ALL"] and not s.get("privileged")
-        and s["restart"]=="unless-stopped" and s["pids_limit"]==128
-        and int(s["mem_limit"])==1073741824 and float(s["cpus"])==2):
-    sys.exit("Unexpected Compose configuration")' "$uid:$gid" "$image"
+docker compose config --format json | python3 deploy/validate_compose.py "$uid:$gid" "$image"
 verify() {
     curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8000/health |
         python3 -c '

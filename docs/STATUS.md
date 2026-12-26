@@ -2,6 +2,8 @@
 
 ## M2.4 / M2.5
 
+Regression: **66 passed in 57.02 s** with WebKit required. TypeScript/Vite, Prettier and targeted Ruff checks passed. Main JS 65.56 kB gzip; lazy Studio 9.37 kB JS + 0.68 kB CSS gzip. Diagnostic compile only: 280 B RAM / 4,754 B flash. Debian preflight and shell syntax passed; the production Compose policy accepted the template and rejected 12 unsafe variants. Both `make docker-test` and `make docker-check` remain blocked by Docker socket permission. Next: archive dry-run and preview verification; administrator inventory, installation, reboot, restore and real iPhone tests stay open.
+
 Bucket follow-up: the 5× station round-trip test verifies every automatic checkpoint against its exact filling crossing within 0.1 µm in the mathematical model. Recorded repeat results for 1, 5 and 10 passes in [coverage](coverage.md). Next: full regression and operator verification with disposable scenarios.
 
 Studio route gallery: TypeScript/Vite build and both coverage browser tests passed. Initial assertions looked inside the collapsed comparison after selection; tests now reopen it before inspecting the selected row. Chromium desktop and 390 px touch WebKit ran route #3, preview, pause, bucket replacement, resume and STOP. Local synthetic screenshots: `.local/m23/chromium-routes.png` and `.local/m23/webkit-routes.png`. Next: full suite, Debian policy checks and guarded preview refresh.

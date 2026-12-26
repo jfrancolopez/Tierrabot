@@ -11,6 +11,7 @@ cd ~/Projects/Tierrabot
 git status -sb
 git log -5 --oneline
 bash deploy/release.sh preflight
+python3 deploy/check_release.py
 less deploy/release.sh
 less deploy/install-debian.sh
 sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
@@ -19,7 +20,7 @@ sudo ss -lntup
 sudo systemctl is-active tierra-update.timer tierra-update.service
 ```
 
-Expect inactive timer/service. Preflight is read-only and reports permissions it cannot inspect. `dry-run` validates a full commit on local main, the selected installer syntax, archive identity and effective Compose syntax. Neither step installs software. Review the full commit, installer, dependencies and build inputs; the archive checksum detects changes but does not authenticate the author. The release wrapper uses the installer from the selected revision. An older commit lacking these release tools cannot bootstrap this procedure.
+Expect inactive timer/service. Preflight is read-only and reports permissions it cannot inspect. `check_release.py` uses Compose config without daemon access and checks that unsafe changes are rejected. `dry-run` validates a full commit on local main, installer syntax, archive identity and the resolved production settings with a placeholder non-root account. Installation repeats the policy check with the actual service account before launch. Review the full commit, installer, validator, dependencies and build inputs; the archive checksum detects changes but does not authenticate the author. The release wrapper uses the installer from the selected revision. An older commit lacking these release tools cannot bootstrap this procedure.
 
 ```bash
 (

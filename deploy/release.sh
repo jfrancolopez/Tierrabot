@@ -21,7 +21,8 @@ case ${1:-} in
         else echo 'Contents require administrator inspection'; fi
     done
     df -h /opt /srv
-    [[ -z $(ss -Hltn 'sport = :8000') ]] || fail 'Port 8000 occupied'
+    listeners=$(ss -Hltn 'sport = :8000')
+    [[ -z $listeners ]] || fail 'Port 8000 occupied'
     if [[ ! -w /var/run/docker.sock ]]; then echo "Administrator Docker inspection required"; fi
     exit 0;;
   dry-run|install) ;;
@@ -30,7 +31,7 @@ esac
 rev=${2:-}
 [[ $rev =~ ^[0-9a-f]{40}$ && $(git cat-file -t "$rev") == commit ]] || fail "Specify an existing full commit ID"
 git merge-base --is-ancestor "$rev" main || fail "Commit outside local main"
-for path in deploy/install-debian.sh deploy/postcheck.py Dockerfile compose.yaml; do
+for path in deploy/install-debian.sh deploy/postcheck.py deploy/validate_compose.py Dockerfile compose.yaml; do
     git cat-file -e "$rev:$path"
 done
 installer=$(git show "$rev:deploy/install-debian.sh")
@@ -41,10 +42,11 @@ sha=$(archive | sha256sum | cut -d' ' -f1)
 echo "Reviewed source: $rev"
 echo "Archive SHA256: $sha"
 echo "First installation: tierrabot-prod:$rev, loopback 8000, /srv/tierrabot/data"
+git show "$rev:compose.yaml" | env -i PATH="$PATH" HOME="$HOME" COMPOSE_DISABLE_ENV_FILE=1 \
+    VERSION="$rev" TIERRA_IMAGE="tierrabot-prod:$rev" DATA_DIR=/srv/tierrabot/data TIERRA_UID=65534 TIERRA_GID=65534 \
+    docker compose -p tierrabot-prod -f - config --format json |
+    python3 deploy/validate_compose.py 65534:65534 "tierrabot-prod:$rev"
 if [[ $1 == dry-run ]]; then
-    git show "$rev:compose.yaml" | env -i PATH="$PATH" HOME="$HOME" COMPOSE_DISABLE_ENV_FILE=1 \
-        TIERRA_IMAGE="tierrabot-prod:$rev" DATA_DIR=/srv/tierrabot/data TIERRA_UID=65534 TIERRA_GID=65534 \
-        docker compose -p tierrabot-prod -f - config -q
     echo "Dry run only. Administrator inventory, build and boot checks outstanding."
     exit 0
 fi
