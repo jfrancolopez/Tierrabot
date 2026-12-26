@@ -234,7 +234,7 @@ export default function Coverage({
   const m = s.mission!,
     phase = s.phase,
     plan = s.plan,
-    best = plan?.routes[0];
+    selected = plan?.routes[plan.selected];
   const [name, rename] = useState("First pass");
   const [submitted, submit] = useState("");
   useEffect(() => {
@@ -248,6 +248,15 @@ export default function Coverage({
   );
   const locked = busy || !s.driver || s.armed || !!s.moving;
   const changed = dirty || pendingScene || !!draw;
+  const canChoose = phase === "Ready" && !locked && !changed && !s.paused;
+  function chooseRoute(candidate: number) {
+    if (!canChoose) return;
+    animate(-1);
+    ask(null);
+    send("choose_route", { token: m.token, candidate });
+  }
+  const longest = Math.max(s.scene.width, s.scene.height);
+  const diagramBox = `-3 -3 ${6 + (120 * s.scene.width) / longest} ${6 + (120 * s.scene.height) / longest}`;
   const factor = units[unit];
   const dist = (n: number) => (n / factor).toFixed(2) + ` ${unit}`;
   const area = (n: number) => (n / factor ** 2).toFixed(2) + ` ${unit}²`;
@@ -499,24 +508,67 @@ export default function Coverage({
         </button>
         {dirty && <button onClick={() => edit(null)}>Discard edits</button>}
       </fieldset>
-      {plan && best && !changed && (
+      {plan && selected && !changed && (
         <>
           <p>
-            Recommended:{" "}
+            {plan.selected === 0
+              ? "Recommended:"
+              : `Selected #${plan.selected + 1}:`}{" "}
             <b>
-              {best.strategy} · {best.angle.toFixed(1)}°
+              {selected.strategy} · {selected.angle.toFixed(1)}°{" "}
+              {selected.reverse ? "←" : "→"}
             </b>{" "}
-            · {best.percent.toFixed(1)}% projected.{" "}
-            {best.percent < o.target ? "Below target." : ""} {plan.disconnected}{" "}
-            disconnected regions. Pivot envelope {dist(plan.radius)}.
+            · {selected.percent.toFixed(1)}% projected.{" "}
+            {selected.percent < o.target ? "Below target." : ""}{" "}
+            {plan.disconnected} disconnected regions. Pivot envelope{" "}
+            {dist(plan.radius)}.
           </p>
           <p>
-            Lowest normalized weighted cost {best.score.toFixed(3)} among{" "}
-            {plan.routes.length} candidates. Repeat travel saved vs same start:{" "}
-            {dist(best.saved)}.
+            Cost {selected.score.toFixed(3)} · lowest{" "}
+            {plan.routes[0].score.toFixed(3)} among {plan.routes.length}{" "}
+            candidates. Repeat travel saved vs same start:{" "}
+            {dist(selected.saved)}.
           </p>
           <details>
             <summary>Route comparison</summary>
+            <p>
+              First pass · mint work, violet transit. Choose a route to check it
+              on the map. #1 has the lowest cost.
+            </p>
+            <div className="route-gallery">
+              {plan.routes.map((r, i) => {
+                if (
+                  i !== plan.selected &&
+                  plan.routes.findIndex((x) => x.strategy === r.strategy) !== i
+                )
+                  return null;
+                return (
+                  <button
+                    key={i}
+                    aria-label={`Choose ${r.strategy} route ${i + 1}`}
+                    aria-pressed={i === plan.selected}
+                    disabled={!canChoose || i === plan.selected}
+                    onClick={() => chooseRoute(i)}
+                  >
+                    <svg
+                      viewBox={diagramBox}
+                      aria-hidden="true"
+                      fill="none"
+                      strokeWidth="1.2"
+                    >
+                      <path stroke="#d5aaed" d={r.diagram[0]} />
+                      <path stroke="#78dcc6" d={r.diagram[1]} />
+                    </svg>
+                    <b>
+                      #{i + 1} {r.strategy}
+                    </b>
+                    <span>
+                      {r.percent.toFixed(1)}% · {Math.round(r.duration)} s
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             <div className="comparison">
               <table>
                 <thead>
@@ -540,9 +592,15 @@ export default function Coverage({
                 </thead>
                 <tbody>
                   {plan.routes.map((r, i) => (
-                    <tr key={i}>
+                    <tr key={i} aria-selected={i === plan.selected}>
                       <td>
-                        {r.strategy} {r.reverse ? "←" : "→"}
+                        <button
+                          aria-label={`Choose route ${i + 1}`}
+                          disabled={!canChoose || i === plan.selected}
+                          onClick={() => chooseRoute(i)}
+                        >
+                          #{i + 1} {r.strategy} {r.reverse ? "←" : "→"}
+                        </button>
                       </td>
                       <td>{r.angle.toFixed(1)}</td>
                       <td>{r.percent.toFixed(1)}</td>
@@ -559,7 +617,7 @@ export default function Coverage({
                 </tbody>
               </table>
             </div>
-            {Object.entries(best.costs).map(([k, v]) => (
+            {Object.entries(selected.costs).map(([k, v]) => (
               <span key={k}>
                 {k} {v.toFixed(2)} × {o.weights[k]} ·{" "}
               </span>
@@ -570,7 +628,7 @@ export default function Coverage({
           </button>
           <div className="numbers">
             <b>
-              Pass {m.lap}/{best.passes} · {m.passes} done
+              Pass {m.lap}/{selected.passes} · {m.passes} done
             </b>
             <span>
               Segment {Math.min(m.index + 1, plan.segments.length)}/
@@ -586,7 +644,7 @@ export default function Coverage({
             <span>Turns {m.turns}</span>
             <span>Elapsed {m.elapsed.toFixed(1)} s</span>
             <span>
-              ETA ≈ {Math.max(0, best.duration - m.elapsed).toFixed(0)} s
+              ETA ≈ {Math.max(0, selected.duration - m.elapsed).toFixed(0)} s
             </span>
             <span>Overlap {area(m.overlap)}</span>
             <span>Skipped {m.skipped}</span>
@@ -625,7 +683,7 @@ export default function Coverage({
               animate(-1);
               action(
                 "execute",
-                "Start simulated coverage with the recommended route?",
+                `Start simulated coverage with route #${(plan?.selected ?? 0) + 1} · ${selected?.strategy}?`,
               );
             }}
           >

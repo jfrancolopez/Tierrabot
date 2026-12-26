@@ -15,7 +15,10 @@ def login(page, server):
 def test_coverage(server, engine):
     with sync_playwright() as pw:
         browser = getattr(pw, engine).launch()
-        p = browser.new_page(viewport={"width": 1440, "height": 960})
+        mobile = engine == "webkit"
+        p = browser.new_page(
+            viewport={"width": 390 if mobile else 1440, "height": 960}, has_touch=mobile
+        )
         p.set_default_timeout(6000)
         p.on("dialog", lambda dialog: dialog.accept())
         login(p, (server[0] + "/studio", server[1]))
@@ -30,10 +33,20 @@ def test_coverage(server, engine):
         expect(panel).to_contain_text("Recommended:")
         panel.get_by_text("Route comparison").click()
         expect(panel.locator("tbody tr")).to_have_count(16)
+        expect(panel.locator(".route-gallery svg")).to_have_count(4)
+        click("Choose route 3")
+        expect(panel).to_contain_text("Selected #3:")
+        panel.get_by_text("Route comparison").click()
+        expect(
+            panel.get_by_role("button", name="Choose route 3", exact=True)
+        ).to_be_disabled()
+        if mobile:
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
         panel.get_by_text("Route comparison").click()
         click("Preview animation")
         click("End preview")
         click("Start simulation")
+        expect(panel).to_contain_text("with route #3")
         click("Confirm motion")
         click("Pause mission")
         click("Resume mission")

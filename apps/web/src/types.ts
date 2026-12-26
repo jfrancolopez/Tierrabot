@@ -27,6 +27,7 @@ export type Options = {
   haul: boolean;
 };
 export type Route = {
+  diagram: [string, string];
   strategy: string;
   angle: number;
   reverse: boolean;
@@ -45,6 +46,7 @@ export type Route = {
   reposition: number;
 };
 export type Plan = {
+  selected: number;
   routes: Route[];
   segments: [XY, XY, boolean, number][];
   area: number;
