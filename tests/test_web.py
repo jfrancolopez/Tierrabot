@@ -11,6 +11,42 @@ def login(page, server):
     page.get_by_text("Connect", exact=True).click()
 
 
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_coverage(server, engine):
+    with sync_playwright() as pw:
+        browser = getattr(pw, engine).launch()
+        p = browser.new_page(viewport={"width": 1440, "height": 960})
+        p.set_default_timeout(6000)
+        p.on("dialog", lambda dialog: dialog.accept())
+        login(p, (server[0] + "/studio", server[1]))
+        p.get_by_text("Take control", exact=True).click()
+        panel = p.locator(".coverage")
+        panel.locator("summary").first.click()
+
+        def click(name):
+            panel.get_by_role("button", name=name, exact=True).click()
+
+        click("Compare routes")
+        expect(panel).to_contain_text("Recommended:")
+        panel.get_by_text("Route comparison").click()
+        expect(panel.locator("tbody tr")).to_have_count(16)
+        panel.get_by_text("Route comparison").click()
+        click("Preview animation")
+        click("End preview")
+        click("Start simulation")
+        click("Confirm motion")
+        click("Pause mission")
+        click("Resume mission")
+        click("Confirm motion")
+        click("Bucket full")
+        click("Confirm bucket emptied")
+        click("Resume mission")
+        click("Confirm motion")
+        p.locator(".stop").click()
+        expect(panel.locator("summary").first).to_contain_text("Interrupted")
+        browser.close()
+
+
 @pytest.mark.parametrize(
     "engine,mobile", [("chromium", False), ("chromium", True), ("webkit", True)]
 )

@@ -1,0 +1,791 @@
+import { memo, useEffect, useState } from "react";
+import type { Options, Send, State, XY, Plan } from "./types";
+import { degrees, radians, units, type Unit } from "./units";
+import { Num } from "./Fields";
+import "./coverage.css";
+
+const colours: Record<string, string> = {
+  "1": "#30d89e",
+  "2": "#4794fc",
+  m: "#ffa832",
+  x: "#9ba4ad",
+  r: "#e55455",
+};
+const pts = (points: XY[]) => points.map((p) => p.join(",")).join(" ");
+const Heat = memo(function Heat({
+  heat,
+  grid,
+}: {
+  heat: string;
+  grid: Plan["grid"];
+}) {
+  const paths: Record<string, string> = {};
+  for (let i = 0; i < heat.length;) {
+    const x = i % grid.cols,
+      y = Math.floor(i / grid.cols),
+      key = heat[i];
+    let j = i + 1;
+    while (j < heat.length && j % grid.cols && heat[j] === key) j++;
+    if (colours[key])
+      paths[key] = (paths[key] || "") + `M${x} ${y}h${j - i}v1H${x}Z`;
+    i = j;
+  }
+  return (
+    <g transform={`scale(${grid.cell})`} opacity=".4">
+      {Object.entries(paths).map(([key, d]) => (
+        <path key={key} d={d} fill={colours[key]} />
+      ))}
+    </g>
+  );
+});
+const Lines = memo(function Lines({
+  plan,
+  index,
+}: {
+  plan: Plan;
+  index: number;
+}) {
+  return (
+    <g>
+      {plan.segments.map(([a, b, work, n], i) => {
+        const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        return (
+          <g key={i} opacity={i < index ? 0.18 : 1}>
+            <path
+              d={`M${a}L${b}`}
+              stroke={i === index ? "#fff" : work ? "#78dcc6" : "#d5aaed"}
+              strokeDasharray={work ? undefined : ".05 .04"}
+              strokeWidth={i === index ? 0.035 : 0.017}
+            />
+            <circle cx={a[0]} cy={a[1]} r=".025" fill="#c5d7e5" />
+            {work && Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.25 && (
+              <path
+                transform={`translate(${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}) rotate(${degrees(angle)})`}
+                fill="#adffeb"
+                d="M.08 0L-.055 .045V-.045Z"
+              />
+            )}
+            {n !== plan.segments[i - 1]?.[3] && (
+              <text
+                transform={`translate(${a}) scale(1,-1)`}
+                fill="#fff"
+                fontSize=".18"
+              >
+                P{n}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+export function Overlay({
+  s,
+  o,
+  vertices,
+  preview,
+  dirty,
+}: {
+  s: State;
+  o: Options;
+  vertices: XY[];
+  preview: number;
+  dirty: boolean;
+}) {
+  const plan = !dirty && s.plan,
+    idx = s.mission?.index ?? 0;
+  const xy: XY = [s.truth[0], s.truth[1]];
+  const leg = plan && plan.segments[Math.floor(preview)];
+  return (
+    <>
+      {plan && (
+        <>
+          <Heat heat={s.heat || plan.grid.base} grid={plan.grid} />
+          <Lines plan={plan} index={idx} />
+          <polyline
+            points={pts([...(s.executed ?? []), xy])}
+            fill="none"
+            stroke="#fff"
+            strokeWidth=".026"
+          />
+          <polyline
+            points={pts([xy, ...(s.trip ?? [])])}
+            fill="none"
+            stroke="#ffa548"
+            strokeDasharray=".09 .05"
+            strokeWidth=".04"
+          />
+          {leg && (
+            <circle
+              fill="#fff"
+              stroke="#1c3950"
+              strokeWidth=".025"
+              r=".1"
+              cx={leg[0][0] + (leg[1][0] - leg[0][0]) * (preview % 1)}
+              cy={leg[0][1] + (leg[1][1] - leg[0][1]) * (preview % 1)}
+            />
+          )}
+        </>
+      )}
+      {o.boundary && (
+        <polygon
+          fill="none"
+          stroke="#fff"
+          strokeWidth=".035"
+          points={pts(o.boundary)}
+        />
+      )}
+      {o.restricted.map((ring, i) => (
+        <polygon
+          key={i}
+          points={pts(ring)}
+          fill="#ba3f4455"
+          stroke="#f96767"
+          strokeWidth=".025"
+        />
+      ))}
+      <polyline
+        fill="none"
+        points={pts(vertices)}
+        stroke="#ffa832"
+        strokeWidth=".04"
+      />
+      {vertices.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r=".05" fill="#ffa832" />
+      ))}
+      {o.station && (
+        <g transform={`translate(${o.station})`}>
+          <circle r=".13" fill="#ffd473" />
+          <text
+            textAnchor="middle"
+            y=".05"
+            fontSize=".16"
+            transform="scale(1,-1)"
+          >
+            C
+          </text>
+        </g>
+      )}
+      <path
+        transform={`translate(${xy}) rotate(${degrees(s.truth[2])})`}
+        d={`M${o.offset} ${-o.width / 2}v${o.width}`}
+        stroke="#ffdf84"
+        strokeWidth=".05"
+      />
+      {s.events.map(
+        (e) =>
+          e.pose &&
+          e.scenario === s.scene.name && (
+            <circle
+              key={e.id}
+              cx={e.pose[0]}
+              cy={e.pose[1]}
+              r=".06"
+              fill="#d19aff"
+            >
+              <title>
+                {e.label} · {e.note}
+              </title>
+            </circle>
+          ),
+      )}
+    </>
+  );
+}
+
+type Props = {
+  s: State;
+  send: Send;
+  o: Options;
+  unit: Unit;
+  edit: (o: Options | null) => void;
+  pendingScene: boolean;
+  dirty: boolean;
+  draw: string;
+  setDraw: (mode: string) => void;
+  vertices: XY[];
+  setVertices: (v: XY[]) => void;
+  preview: number;
+  animate: (n: number) => void;
+};
+const strategies = [
+  "compare",
+  "parallel",
+  "perimeter",
+  "crosshatch",
+  "cleanup",
+];
+export default function Coverage({
+  s,
+  send,
+  o,
+  unit,
+  edit,
+  pendingScene,
+  dirty,
+  draw,
+  setDraw,
+  vertices,
+  setVertices,
+  preview,
+  animate,
+}: Props) {
+  const m = s.mission!,
+    phase = s.phase,
+    plan = s.plan,
+    best = plan?.routes[0];
+  const [name, rename] = useState("First pass");
+  const [submitted, submit] = useState("");
+  useEffect(() => {
+    if (submitted && submitted !== m.token) {
+      submit("");
+      edit(null);
+    }
+  }, [submitted, m.token, edit]);
+  const busy = ["Planning", "Running", "Paused", "Waiting for bucket"].includes(
+    phase,
+  );
+  const locked = busy || !s.driver || s.armed || !!s.moving;
+  const changed = dirty || pendingScene || !!draw;
+  const factor = units[unit];
+  const dist = (n: number) => (n / factor).toFixed(2) + ` ${unit}`;
+  const area = (n: number) => (n / factor ** 2).toFixed(2) + ` ${unit}²`;
+  const progress = plan ? (100 * m.covered) / plan.area : 0;
+  function update(p: Partial<Options>) {
+    edit({ ...o, ...p });
+    animate(-1);
+  }
+  const [intent, ask] = useState<{
+    op: string;
+    question: string;
+    token: string;
+    phase: string;
+  } | null>(null);
+  useEffect(() => ask(null), [m.token, phase, s.driver, changed, s.armed]);
+  function action(op: string, question?: string) {
+    if (question) ask({ op, question, token: m.token, phase });
+    else send(op, { token: m.token });
+  }
+  useEffect(() => {
+    if (preview < 0 || !plan) return;
+    const t = setTimeout(
+      () =>
+        animate(preview + 0.12 >= plan.segments.length ? -1 : preview + 0.12),
+      40,
+    );
+    return () => clearTimeout(t);
+  }, [preview, plan, animate]);
+  function close(points: XY[], kind: string) {
+    if (points.length < 4) {
+      alert("Choose at least four vertices");
+      return;
+    }
+    const ring = [...points, points[0]];
+    update(
+      kind === "Boundary"
+        ? { boundary: ring }
+        : { restricted: [...o.restricted, ring] },
+    );
+    setDraw("");
+    setVertices([]);
+  }
+  function fromMarkers(kind: string) {
+    const marks = s.doc.marks.filter(
+      (m) => m.kind === kind || m.kind === "marker",
+    );
+    close(
+      marks.map(({ pose: [x, y] }) => [x, y]),
+      kind === "boundary" ? "Boundary" : "Exclusion",
+    );
+  }
+  function numeric(key: keyof Options, title: string, length = false) {
+    return (
+      <Num
+        key={key}
+        title={title}
+        unit={length ? unit : undefined}
+        value={o[key] as number}
+        set={(v) => update({ [key]: v })}
+      />
+    );
+  }
+  function toggle(key: keyof Options, title: string) {
+    return (
+      <label>
+        {title}
+        <input
+          type="checkbox"
+          checked={!!o[key]}
+          onChange={(e) => update({ [key]: e.target.checked })}
+        />
+      </label>
+    );
+  }
+  const advice = s.events.find(
+    (e) =>
+      [
+        "Hard soil",
+        "Missed area",
+        "Stuck",
+        "Excessive wheel slip",
+        "Obstacle encountered",
+      ].includes(e.label) && e.scenario === s.scene.name,
+  );
+  return (
+    <details className="coverage">
+      <summary>
+        Coverage{" "}
+        <small>
+          {changed ? "Draft" : phase}
+          {plan && !changed ? ` · ${progress.toFixed(1)}%` : ""}
+        </small>
+      </summary>
+      <p>
+        Simulation only ·{" "}
+        {s.driver ? "Disarm before planning" : "Take control below to plan"}
+      </p>
+      {pendingScene && <strong>Save scenario edits first.</strong>}
+      {m.error && <p role="alert">{m.error}</p>}
+      <fieldset disabled={locked}>
+        <label>
+          Strategy
+          <select
+            value={o.strategy}
+            onChange={(e) => update({ strategy: e.target.value })}
+          >
+            {strategies.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Repeat mode
+          <select
+            value={o.repeat}
+            onChange={(e) => update({ repeat: e.target.value })}
+          >
+            {["nearest", "same", "reverse", "alternate", "missed"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        {numeric("passes", "Passes (1–10)")}
+        <details>
+          <summary>Work zone & station</summary>
+          <label>
+            Zone name
+            <input
+              maxLength={40}
+              value={o.zone}
+              onChange={(e) => update({ zone: e.target.value })}
+            />
+          </label>
+          <p>
+            Use room or tap 4+ corners, then close. Keep structural exclusions
+            in Map editor. Station C must have room to turn.
+          </p>
+          {["Boundary", "Exclusion", "Station"].map((v) => (
+            <button
+              key={v}
+              onClick={() => {
+                setDraw(v);
+                setVertices([]);
+              }}
+            >
+              Draw {v}
+            </button>
+          ))}
+          {draw && (
+            <div>
+              {draw !== "Station" && (
+                <button onClick={() => close(vertices, draw)}>
+                  Close polygon
+                </button>
+              )}
+              <button onClick={() => setVertices(vertices.slice(0, -1))}>
+                Undo vertex
+              </button>
+              <button
+                onClick={() => {
+                  setVertices([]);
+                  setDraw("");
+                }}
+              >
+                Cancel drawing
+              </button>
+            </div>
+          )}
+          <button onClick={() => fromMarkers("boundary")}>
+            Boundary from marks
+          </button>
+          <button onClick={() => fromMarkers("exclusion")}>
+            Exclusion from marks
+          </button>
+          <button onClick={() => update({ boundary: null })}>Use room</button>
+          <button
+            disabled={!o.restricted.length}
+            onClick={() => {
+              if (confirm("Remove last planning exclusion?"))
+                update({ restricted: o.restricted.slice(0, -1) });
+            }}
+          >
+            Remove last exclusion
+          </button>
+          <button
+            onClick={() => update({ station: [...s.truth.slice(0, 2)] as XY })}
+          >
+            Station here
+          </button>
+          <button onClick={() => update({ station: null, haul: false })}>
+            Clear station
+          </button>
+        </details>
+        <details>
+          <summary>Tool & clearance</summary>
+          {numeric("width", "Working width", true)}
+          {numeric("offset", "Forward offset", true)}
+          {numeric("overlap", "Overlap (0–0.8)")}
+          {numeric("edge", "Wall clearance", true)}
+          {numeric("margin", "Obstacle margin", true)}
+          {numeric("turn_radius", "Maximum pivot radius", true)}
+          <Num
+            title="Lane angle °"
+            min={0}
+            max={179.99}
+            value={degrees(o.angle)}
+            set={(v) => update({ angle: radians(v) })}
+          />
+          {toggle("auto_angle", "Compare perpendicular lanes")}
+          {numeric("target", "Target %")}
+        </details>
+        <details>
+          <summary>Bucket assumptions</summary>
+          {numeric("gallons", "US gallons")}
+          {numeric("fill", "Usable fraction")}
+          {numeric("depth", "Removal depth", true)}
+          {numeric("efficiency", "Efficiency (0–1)")}
+          {numeric("expansion", "Expansion factor")}
+          {toggle("recut", "Remove soil again on repeats")}
+          {toggle("haul", "Travel to collection station")}
+          <p>
+            Theoretical loose volume only. Changing a bucket never restarts
+            motion.
+          </p>
+        </details>
+        <details>
+          <summary>Cost weights</summary>
+          {Object.entries(o.weights).map(([k, v]) => (
+            <Num
+              key={k}
+              title={k}
+              value={v}
+              min={0}
+              max={100}
+              set={(n) => update({ weights: { ...o.weights, [k]: n } })}
+            />
+          ))}
+        </details>
+        <button
+          className="primary"
+          disabled={pendingScene || !!draw || s.paused}
+          onClick={() => {
+            send("plan", { options: o });
+            submit(m.token);
+            animate(-1);
+          }}
+        >
+          {o.strategy === "compare" ? "Compare routes" : "Generate route"}
+        </button>
+        {dirty && <button onClick={() => edit(null)}>Discard edits</button>}
+      </fieldset>
+      {plan && best && !changed && (
+        <>
+          <p>
+            Recommended:{" "}
+            <b>
+              {best.strategy} · {best.angle.toFixed(1)}°
+            </b>{" "}
+            · {best.percent.toFixed(1)}% projected.{" "}
+            {best.percent < o.target ? "Below target." : ""} {plan.disconnected}{" "}
+            disconnected regions. Pivot envelope {dist(plan.radius)}.
+          </p>
+          <p>
+            Lowest normalized weighted cost {best.score.toFixed(3)} among{" "}
+            {plan.routes.length} candidates. Repeat travel saved vs same start:{" "}
+            {dist(best.saved)}.
+          </p>
+          <details>
+            <summary>Route comparison</summary>
+            <div className="comparison">
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "Strategy",
+                      "°",
+                      "Area %",
+                      "Distance",
+                      "Empty",
+                      "Turns",
+                      "Time s",
+                      "Overlap",
+                      "Moves",
+                      "Station",
+                      "Cost",
+                    ].map((x) => (
+                      <th key={x}>{x}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.routes.map((r, i) => (
+                    <tr key={i}>
+                      <td>
+                        {r.strategy} {r.reverse ? "←" : "→"}
+                      </td>
+                      <td>{r.angle.toFixed(1)}</td>
+                      <td>{r.percent.toFixed(1)}</td>
+                      <td>{dist(r.distance)}</td>
+                      <td>{dist(r.empty)}</td>
+                      <td>{r.turns}</td>
+                      <td>{r.duration.toFixed(0)}</td>
+                      <td>{area(r.overlap)}</td>
+                      <td>{r.reposition}</td>
+                      <td>{dist(r.station)}</td>
+                      <td>{r.score.toFixed(3)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {Object.entries(best.costs).map(([k, v]) => (
+              <span key={k}>
+                {k} {v.toFixed(2)} × {o.weights[k]} ·{" "}
+              </span>
+            ))}
+          </details>
+          <button disabled={busy} onClick={() => animate(preview < 0 ? 0 : -1)}>
+            {preview < 0 ? "Preview animation" : "End preview"}
+          </button>
+          <div className="numbers">
+            <b>
+              Pass {m.lap}/{best.passes} · {m.passes} done
+            </b>
+            <span>
+              Segment {Math.min(m.index + 1, plan.segments.length)}/
+              {plan.segments.length}
+            </span>
+            <span>Work {area(plan.area)}</span>
+            <span>Reachable ≤ {area(plan.reachable)}</span>
+            <span>Covered {area(m.covered)}</span>
+            <span>Left {area(plan.area - m.covered)}</span>
+            <span>Travel {dist(m.distance)}</span>
+            <span>Working {dist(m.productive)}</span>
+            <span>Empty {dist(m.distance - m.productive)}</span>
+            <span>Turns {m.turns}</span>
+            <span>Elapsed {m.elapsed.toFixed(1)} s</span>
+            <span>
+              ETA ≈ {Math.max(0, best.duration - m.elapsed).toFixed(0)} s
+            </span>
+            <span>Overlap {area(m.overlap)}</span>
+            <span>Skipped {m.skipped}</span>
+            <span>
+              Bucket {m.bucket.toFixed(2)}/{m.capacity.toFixed(1)} L
+            </span>
+            <span>
+              Swaps {m.replacements} · {m.total.toFixed(1)} L
+            </span>
+          </div>
+        </>
+      )}
+      <fieldset disabled={!s.driver}>
+        {intent &&
+          intent.token === m.token &&
+          intent.phase === phase &&
+          !changed && (
+            <div role="alert">
+              <p>{intent.question}</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  send(intent.op, { token: intent.token, confirmed: true });
+                  ask(null);
+                }}
+              >
+                Confirm motion
+              </button>
+              <button onClick={() => ask(null)}>Go back</button>
+            </div>
+          )}
+        {phase === "Ready" && !changed && !s.armed && !s.paused && (
+          <button
+            className="primary"
+            onClick={() => {
+              animate(-1);
+              action(
+                "execute",
+                "Start simulated coverage with the recommended route?",
+              );
+            }}
+          >
+            Start simulation
+          </button>
+        )}
+        {phase === "Running" && (
+          <>
+            <button onClick={() => action("mission_pause")}>
+              Pause mission
+            </button>
+            <button
+              onClick={() =>
+                send("event", { id: crypto.randomUUID(), label: "Bucket full" })
+              }
+            >
+              Bucket full
+            </button>
+          </>
+        )}
+        {phase === "Paused" && (
+          <>
+            <button
+              className="primary"
+              onClick={() =>
+                action("mission_resume", "Resume simulated motion?")
+              }
+            >
+              Resume mission
+            </button>
+            <button
+              disabled={
+                m.skipping ||
+                !plan?.segments[m.index]?.[2] ||
+                m.stage !== "work"
+              }
+              onClick={() => action("skip")}
+            >
+              Skip work · travel dry
+            </button>
+          </>
+        )}
+        {phase === "Waiting for bucket" && (
+          <div role="alert">
+            <strong>Bucket full · stopped</strong>
+            <p>
+              Checkpoint {m.checkpoint?.pose.slice(0, 2).map(dist).join(", ")}
+              {m.checkpoint &&
+                ` · Pass ${m.checkpoint.lap}, segment ${m.checkpoint.segment + 1} · ${new Date(m.checkpoint.at * 1000).toLocaleTimeString()}`}
+            </p>
+            {m.stage === "dispatch" ? (
+              <button
+                onClick={() =>
+                  action("dispatch", "Travel to station in simulation?")
+                }
+              >
+                Send to station
+              </button>
+            ) : (
+              <button onClick={() => action("replace")}>
+                Confirm bucket emptied
+              </button>
+            )}
+          </div>
+        )}
+        {busy && (
+          <button onClick={() => action("cancel_mission")}>
+            Cancel mission
+          </button>
+        )}
+      </fieldset>
+      {advice && (
+        <p>
+          Review “{advice.label}” on the map.{" "}
+          {advice.label === "Missed area"
+            ? "Consider cleanup."
+            : "Check clearance and consider an exclusion."}{" "}
+          No automatic edits.
+        </p>
+      )}
+      <details>
+        <summary>Mission library</summary>
+        <label>
+          Name
+          <input
+            value={name}
+            maxLength={40}
+            onChange={(e) => rename(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={locked || pendingScene}
+          onClick={() => {
+            if (
+              !s.missionNames?.includes(name) ||
+              confirm("Replace saved definition?")
+            )
+              send("save_mission", { name, options: o });
+          }}
+        >
+          Save mission
+        </button>
+        {s.missionNames?.map((n) => (
+          <button
+            key={n}
+            disabled={locked}
+            onClick={() => {
+              if (confirm("Reset simulation to this saved draft?")) {
+                edit(null);
+                send("load_mission", { name: n, confirmed: true });
+              }
+            }}
+          >
+            Load {n}
+          </button>
+        ))}
+        <button
+          onClick={() => {
+            const link = document.createElement("a");
+            const scene = {
+              ...s.scene,
+              robot: { ...s.scene.robot, measured: {} },
+            };
+            link.href = URL.createObjectURL(
+              new Blob([JSON.stringify({ version: 1, scene, options: o })], {
+                type: "application/json",
+              }),
+            );
+            link.download = "mission.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          }}
+        >
+          Export mission
+        </button>
+        <label>
+          Import draft
+          <input
+            disabled={locked}
+            type="file"
+            accept=".json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try {
+                if (f.size > 30000) throw Error();
+                const definition = JSON.parse(await f.text());
+                if (
+                  confirm("Validate and reset to imported simulation draft?")
+                ) {
+                  edit(null);
+                  send("import_mission", { confirmed: true, definition });
+                }
+              } catch {
+                alert("Invalid or oversized mission");
+              }
+            }}
+          />
+        </label>
+      </details>
+    </details>
+  );
+}

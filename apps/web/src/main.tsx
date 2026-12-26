@@ -79,7 +79,7 @@ function App() {
     latency,
     send,
     disconnect,
-  } = useSession();
+  } = useSession(route === "Studio");
   const sim = s?.mode === "simulation";
   useEffect(() => {
     const back = () => {
@@ -149,7 +149,7 @@ function App() {
             aria-label="Interface"
             value={route}
             onChange={(e) => {
-              if (s.driver && s.armed) {
+              if (s.driver && (s.armed || s.phase === "Running")) {
                 send("stop");
                 return;
               }
@@ -178,7 +178,9 @@ function App() {
         <span title={s.version}>
           ● Connected {latency !== null && `· ${latency} ms`}
         </span>
-        <output role="status">{notice}</output>
+        <output role="status">
+          {notice === "Planning" ? s.phase : notice}
+        </output>
       </div>
       {sim && ["Settings", "Diagnostics"].includes(route) && (
         <div className="access">

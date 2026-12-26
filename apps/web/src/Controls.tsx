@@ -17,7 +17,13 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     [joystick, setJoystick] = useState(false);
   const active = useRef<{ key: string; dir: string } | null>(null);
   const keys = useRef(new Set<string>());
-  const ready = s.driver && s.armed;
+  const mission = [
+    "Running",
+    "Paused",
+    "Planning",
+    "Waiting for bucket",
+  ].includes(s.phase);
+  const ready = s.driver && s.armed && !mission;
   function cancel(stop = false) {
     active.current = null;
     if (s.driver || stop) send(stop ? "stop" : "cancel");
@@ -113,32 +119,36 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
   return (
     <section className="console">
       <h2>
-        {s.paused
-          ? "Paused"
-          : s.driver
-            ? s.armed
-              ? s.moving
-                ? "Moving · Armed"
-                : "Ready · Armed"
-              : "Control claimed · Disarmed"
-            : s.taken
-              ? "Observer · Control in use"
-              : "Observer · Disarmed"}{" "}
+        {mission
+          ? `Mission · ${s.phase}`
+          : s.paused
+            ? "Paused"
+            : s.driver
+              ? s.armed
+                ? s.moving
+                  ? "Moving · Armed"
+                  : "Ready · Armed"
+                : "Control claimed · Disarmed"
+              : s.taken
+                ? "Observer · Control in use"
+                : "Observer · Disarmed"}{" "}
         <small>{s.moving || s.result}</small>
       </h2>
       <div className="hint">
         {s.fault !== "normal" && `Fault: ${s.fault} · `}
-        {s.paused
-          ? "Resume simulation to continue"
-          : !s.driver
-            ? s.taken
-              ? "Monitor or press STOP"
-              : "2 / 3   Take control to unlock Arm"
-            : !s.armed
-              ? "3 / 3   Arm to enable movement"
-              : hold
-                ? "Hold to move · Release to stop"
-                : "Tap for one precision step"}
+        {mission
+          ? "Studio controls coverage · STOP interrupts"
+          : s.paused
+            ? "Resume simulation to continue"
+            : !s.driver
+              ? s.taken
+                ? "Monitor or press STOP"
+                : "2 / 3   Take control to unlock Arm"
+              : !s.armed
+                ? "3 / 3   Arm to enable movement"
+                : hold
+                  ? "Hold to move · Release to stop"
+                  : "Tap for one precision step"}
       </div>
       <div className="wrap">
         <button
@@ -150,7 +160,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
         </button>
         <button
           className={s.driver && !s.armed ? "primary" : ""}
-          disabled={!s.driver}
+          disabled={!s.driver || mission}
           onClick={() =>
             s.paused ? send("resume") : s.armed ? cancel(true) : send("arm")
           }

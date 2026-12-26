@@ -6,6 +6,15 @@ const labels = [
   "At reference",
   "Stuck",
   "Pass complete",
+  "Soft dirt",
+  "Hard soil",
+  "Excessive wheel slip",
+  "Obstacle encountered",
+  "Wall reached",
+  "Area completed",
+  "Missed area",
+  "Collection station",
+  "Reference correction",
 ];
 export function Maps({ s, send }: { s: State; send: Send }) {
   const d = s.doc;
@@ -184,7 +193,21 @@ export function Teach({ s, send }: { s: State; send: Send }) {
             style={{ textDecoration: invalid.has(e.id) ? "line-through" : "" }}
           >
             {new Date(e.time * 1000).toLocaleTimeString()} · {e.label} {e.note}{" "}
+            {e.pass_number && ` · pass ${e.pass_number}`}
             {e.clearance != null && `${e.clearance} m`}
+            {s.driver && (
+              <button
+                onClick={() => {
+                  const note = prompt(
+                    `Correction for ${e.label}`,
+                    e.note || "",
+                  );
+                  if (note) record("Correction", { target: e.id, note });
+                }}
+              >
+                Correct
+              </button>
+            )}
           </p>
         ))}
       </details>

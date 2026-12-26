@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { State, Send, Scene, Shape, Pose } from "./types";
+import type { State, Send, Scene, Shape, Pose, Options, XY } from "./types";
+import Coverage, { Overlay } from "./Coverage";
 import { degrees, radians, display, units } from "./units";
 import { Num, useUnits, Units } from "./Fields";
 import Controls from "./Controls";
@@ -15,7 +16,24 @@ function Workspace({ s, send }: { s: State; send: Send }) {
     [undo, history] = useState<Scene[]>([]),
     [placing, place] = useState(false);
   const [preset, choose] = useState("Custom");
-  const locked = !s.driver || s.armed || !!s.moving;
+  const locked =
+    !s.driver ||
+    s.armed ||
+    !!s.moving ||
+    ["Planning", "Paused", "Waiting for bucket"].includes(s.phase);
+  const [draft, setDraft] = useState<Options | null>(null),
+    [draw, setDraw] = useState(""),
+    [vertices, setVertices] = useState<XY[]>([]);
+  const [preview, setPreview] = useState(-1),
+    [overlay, show] = useState(true);
+  const options = draft ?? s.options;
+  function plot(x: number, y: number) {
+    const p: XY = [+x.toFixed(4), +y.toFixed(4)];
+    if (draw === "Station" && options) {
+      setDraft({ ...options, station: p });
+      setDraw("");
+    } else setVertices([...vertices, p]);
+  }
   function edit(p: Partial<Scene>) {
     history([...undo.slice(-29), scene]);
     update({ ...scene, ...p });
@@ -72,14 +90,44 @@ function Workspace({ s, send }: { s: State; send: Send }) {
           s={s}
           scene={scene}
           place={
-            placing && !locked
-              ? (x, y) => {
-                  start([+x.toFixed(4), +y.toFixed(4), scene.start[2]]);
-                  place(false);
-                }
-              : undefined
+            draw && !locked
+              ? plot
+              : placing && !locked
+                ? (x, y) => {
+                    start([+x.toFixed(4), +y.toFixed(4), scene.start[2]]);
+                    place(false);
+                  }
+                : undefined
           }
-        />
+        >
+          {options && overlay && (
+            <Overlay
+              s={s}
+              o={options}
+              vertices={vertices}
+              preview={preview}
+              dirty={!!draft || !!undo.length}
+            />
+          )}
+        </MapView>
+        {draw && (
+          <strong>
+            Tap map · {draw} · {vertices.length} vertices
+          </strong>
+        )}
+        {s.plan && (
+          <div className="legend">
+            <button onClick={() => show(!overlay)}>
+              {overlay ? "Hide" : "Show"} coverage
+            </button>
+            <span>Untouched</span>
+            <span>Once</span>
+            <span>Repeat</span>
+            <span>Missed</span>
+            <span>Restricted</span>
+            <span>Unreachable</span>
+          </div>
+        )}
         <div className="stats">
           <span>
             Estimate · {display(s.pose[0], unit)}, {display(s.pose[1], unit)}{" "}
@@ -90,10 +138,12 @@ function Workspace({ s, send }: { s: State; send: Send }) {
           </span>
           <span>Motion · {s.elapsed.toFixed(2)} s</span>
           <span>Rotation · {degrees(s.rotation).toFixed(1)}°</span>
-          <span>
-            Sim. coverage ≈ {area.toFixed(2)} {unit}² ·{" "}
-            {((100 * s.area) / s.scene.width / s.scene.height).toFixed(1)}%
-          </span>
+          {!s.plan && (
+            <span>
+              Sim. coverage ≈ {area.toFixed(2)} {unit}² ·{" "}
+              {((100 * s.area) / s.scene.width / s.scene.height).toFixed(1)}%
+            </span>
+          )}
         </div>
         <p>
           Mint estimate · Blue truth · Gold start · White home. Dashed beams: no
@@ -101,6 +151,23 @@ function Workspace({ s, send }: { s: State; send: Send }) {
         </p>
       </section>
       <aside>
+        {options && s.mission && (
+          <Coverage
+            s={s}
+            send={send}
+            unit={unit}
+            o={options}
+            edit={setDraft}
+            dirty={!!draft}
+            pendingScene={!!undo.length}
+            draw={draw}
+            setDraw={setDraw}
+            vertices={vertices}
+            setVertices={setVertices}
+            preview={preview}
+            animate={setPreview}
+          />
+        )}
         <Controls s={s} send={send} />
         <details open>
           <summary>Simulator · {s.scale}×</summary>

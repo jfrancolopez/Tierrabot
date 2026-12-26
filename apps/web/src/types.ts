@@ -1,4 +1,80 @@
 export type Pose = [number, number, number];
+export type XY = [number, number];
+export type Options = {
+  zone: string;
+  boundary: XY[] | null;
+  restricted: XY[][];
+  station: XY | null;
+  strategy: string;
+  repeat: string;
+  passes: number;
+  width: number;
+  offset: number;
+  overlap: number;
+  edge: number;
+  margin: number;
+  angle: number;
+  auto_angle: boolean;
+  turn_radius: number;
+  target: number;
+  weights: Record<string, number>;
+  gallons: number;
+  fill: number;
+  depth: number;
+  efficiency: number;
+  expansion: number;
+  recut: boolean;
+  haul: boolean;
+};
+export type Route = {
+  strategy: string;
+  angle: number;
+  reverse: boolean;
+  saved: number;
+  passes: number;
+  distance: number;
+  empty: number;
+  turns: number;
+  duration: number;
+  covered: number;
+  overlap: number;
+  percent: number;
+  score: number;
+  costs: Record<string, number>;
+  station: number;
+  reposition: number;
+};
+export type Plan = {
+  routes: Route[];
+  segments: [XY, XY, boolean, number][];
+  area: number;
+  reachable: number;
+  radius: number;
+  disconnected: number;
+  grid: { cell: number; cols: number; base: string };
+};
+export type Progress = {
+  phase: string;
+  token: string;
+  error: string;
+  lap: number;
+  passes: number;
+  index: number;
+  stage: string;
+  distance: number;
+  productive: number;
+  elapsed: number;
+  turns: number;
+  covered: number;
+  overlap: number;
+  bucket: number;
+  capacity: number;
+  total: number;
+  replacements: number;
+  checkpoint: { pose: Pose; segment: number; lap: number; at: number } | null;
+  skipped: number;
+  skipping: boolean;
+};
 export type Sensor = { x: number; y: number; angle: number };
 export type Robot = {
   name: string;
@@ -54,6 +130,10 @@ export type Doc = {
   time: number;
 };
 export type Entry = {
+  pose?: Pose;
+  scenario?: string;
+  mission?: string;
+  pass_number?: number;
   label: string;
   id: string;
   time: number;
@@ -62,6 +142,14 @@ export type Entry = {
   clearance: number | null;
 };
 export type State = {
+  phase: string;
+  mission?: Progress;
+  options?: Options;
+  plan?: Plan | null;
+  heat?: string;
+  executed?: XY[];
+  trip?: XY[];
+  missionNames?: string[];
   scene: Scene;
   defaults: Scene;
   scenes: string[];

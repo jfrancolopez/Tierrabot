@@ -21,11 +21,13 @@ export default function MapView({
   s,
   scene = s.scene,
   mini = false,
+  children,
   place,
 }: {
   s: State;
   scene?: Scene;
   mini?: boolean;
+  children?: React.ReactNode;
   place?: (x: number, y: number) => void;
 }) {
   const [hidden, setHidden] = useState(["Coverage"]);
@@ -177,7 +179,8 @@ export default function MapView({
               </g>
             );
           })}
-          {show("Coverage") && (
+          {children}
+          {show("Coverage") && !s.plan && (
             <polyline
               points={points(s.actualTrail)}
               stroke="#65dca74d"

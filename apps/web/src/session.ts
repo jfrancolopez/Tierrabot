@@ -7,7 +7,9 @@ function append(path: Pose[] | undefined, p: Pose) {
   return [...(path?.slice(-399) ?? []), p];
 }
 
-export function useSession() {
+export function useSession(studio: boolean) {
+  const detailed = useRef(studio);
+  detailed.current = studio;
   const [state, set] = useState<State | null>(null),
     [notice, tell] = useState(""),
     [connecting, busy] = useState(false),
@@ -69,6 +71,7 @@ export function useSession() {
             JSON.stringify({
               v: 1,
               type: "heartbeat",
+              studio: detailed.current,
               ticket: s.ticket,
               epoch: s.epoch,
             }),
