@@ -1,5 +1,7 @@
 # Decisions
 
+- M2.2 targets Debian 13. Install a hash-checked Git archive as a root-owned snapshot to separate production from development and avoid deploying SSH credentials. Use a unique Compose project and tag, explicit non-root UID/GID, absolute data mount and root-controlled configuration and backups. Keep the app's existing separate keys in its private data directory. No automated upgrades. M2.3 is the [Drive/Studio split](drive-studio.md); the isolated physical bench gate remains independent.
+
 - One FastAPI process owns one socket-bound lease. No stateful workers. Server-issued tickets bound delayed input; local deadlines bound motion. Stop invalidates tickets. Disconnect requires new login, claim and arm. Loopback HTTP for local development only; LAN clients trust a private CA. No cloud runtime.
 - M1 uses 10 ms synthetic differential integration. Home axes +x forward, +y left, radians CCW. Estimate uses applied simulation ticks; collision and slip affect only demo truth and virtual ranges. The room and pier stay fixed even under a manual annotation overlay. No pose inference from two ranges; estimated progress can be entirely wrong. No physical boundary enforcement from a map.
 - One SQLite file for simulated observations and map revisions. No physical history or prediction yet. Undo is an appended invalidation. Pickup is an explicit virtual interval, not a soil-depth or payload measurement.

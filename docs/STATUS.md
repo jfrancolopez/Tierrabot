@@ -1,5 +1,21 @@
 # Progress
 
+## M2.2 · 2026-12-25 · Debian simulator preview verified
+
+**First open gate: [administrator installation](deployment/02-linux-server.md).** Production was not started. VM `tierrabot`, jfranco (1000, sudo, no Docker group), Debian 13.8 amd64, 4 CPUs, 3.8 GiB RAM (3.0 available initially), 55 GiB free on 60 GiB root. `ens18` 10.0.0.120 via 10.0.0.1. QEMU agent active. Hypervisor, routing policies and laptop reachability not inspected. Clean `main` = local `origin/main` at `dfd3a35` on entry, `git fsck --no-dangling` clean. No Git remote change.
+
+|Scope|Observed here|
+|---|---|
+|Inventory|Initially only SSH on TCP 22 IPv4/IPv6 and a local editor listener; DHCP and local time sync UDP. No listener on 80/443/8000. Caddy absent, nginx/Apache and firewall units inactive. `nft` denied; actual rules and container inventory require administrator review. Canonical name gave no `getent` answer.|
+|Storage|No checkout `.env` or `data`. `/opt/tierrabot` empty jfranco 775; `/srv/tierrabot` root 775, empty data/backups/config root 775, secrets root 700 inaccessible. No `tierra-server` account. Production paths untouched.|
+|`make doctor`, Compose|Docker CE package/client 29.10.2, active enabled service, buildx 0.39.1, Compose 5.8.1. Socket root:docker 660. `docker version` server portion, `docker ps`, `make docker-test` and `make docker-check` denied. `docker compose config -q` passed. Uninitialized default UID 0 unsuitable. Disposable production template with nonzero IDs passed installer checks; wildcard rejected. Bash syntax, ShellCheck 0.10 and archive hash verified. Privileged script unexecuted.|
+|Native fallback|Host lacks uv, Node/npm, g++, PlatformIO, venv and web dependencies; `make firmware` blocked. Used private temporary Git export, Python 3.13 with locked wheels, Node 24.11.1/npm 11.6.2, Playwright Chromium and extracted Debian libraries. No system installs. `npm ci`, TypeScript and Vite passed. **24 passed** (`test_sim`, `test_interlock`, `test_bench` excluding native firmware and PTY dashboard), then **3 passed** (Chromium desktop, 390×844 touch, PTY dashboard). WebKit and C++ harness unrun.|
+|Behavior|Origin/key rejection, lease contention, observer stop, heartbeat expiry, reconnect, keyboard, touch step, hold cancellation, marker and map reload, event faults, simulated diagnostics and TLS tested. Separate online `snapshot()` drill restored the earlier map after process restart with displaced database retained. `deploy/backup.py` with absolute test mount and linked backups passed integrity and row check. Container restart and image rollback pending.|
+|Preview|Temporary tmux `tierra-m22-preview`, `127.0.0.1:18000` only, version `dfd3a35-preview`. `/health` idle, simulation, disarmed, stationary, actuation false. Private keys 0600, data 0700. Authenticated Chromium touch viewport and installer observer probe (adapted port/path) passed. Disposable tmpfs; no boot persistence. After release stop with `tmux send-keys -t tierra-m22-preview C-c`.|
+|HTTPS|Debian Caddy 2.6.2 extracted privately. `adapt` showed reserved IPv4:443 for proposed site. Temporary localhost:18443 with admin and trust installation disabled passed verified HTTPS health, security header and authenticated simulator WSS via temporary CA. Proxy stopped. No LAN, physical Safari or phone result.|
+
+Next: review privileged inventory, install and verify restart/backup, complete disposable Docker drill and supervised boot test. Then [private DNS, filtering, trust and physical iPhone acceptance](deployment/03-network-access.md). Keep updates disabled. No push, hardware or Proxmox changes.
+
 ## M2.1 • 2026-12-20 · local infrastructure verified
 
 First incomplete gate: [dedicated host and phone validation](ROADMAP.md). [Audit](AUDIT.md) · [deployment](server.md) · [printable assembly](hardware/00-assembly.md). No physical movement, deployment, push or upload. All Docker trial stacks stopped. Existing `data/` was not used for Docker tests.

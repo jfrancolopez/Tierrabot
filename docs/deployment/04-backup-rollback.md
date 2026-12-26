@@ -1,18 +1,55 @@
 # 4 · Backup, updates and recovery
 
-Run on the dedicated Linux server in `/opt/tierrabot`. Examples use the default `data/` mount; substitute any custom `DATA_DIR` in manual commands. Preserve `.env`, private keys and Caddy trust material separately in encrypted, access-controlled backups. Never commit them. No diagnostic history is persisted; SQLite stores simulated events and maps.
+Run from `/opt/tierrabot`. The Debian installation is a reviewed archive with no `.git`. `deploy/backup.py` reads the absolute bind source from Compose. `backups/` is a link to root-only `/srv/tierrabot/backups`. Preserve `/srv/tierrabot/config/server.env`, both private keys and Caddy trust material separately in encrypted backups. Never commit them. SQLite stores simulated events and maps.
 
 ## Consistent backup
 
 ```sh
 sudo make backup
-sudo git rev-parse HEAD
-sudo docker inspect -f '{{.Image}}' "$(sudo docker compose ps -q server)"
+sudo docker inspect -f '{{.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$(sudo docker compose ps -q server)"
 ```
 
 Record revision, image identity and the printed unique `backups/manual-…/simulation.db` together. Require `Integrity OK` before continuing. No database yet on bench-only installations is expected. The backup opens SQLite read-only and uses its backup API; do not copy a live database file. Copy the snapshot off-host securely. Rehearse `make docker-check` on a trusted development machine.
 
-## Manual source build
+## Debian offline rollback
+
+For the first install with no previous service, release control, confirm idle and `sudo docker compose down`. Keep all data, configuration, backups and cached images. Stop Caddy too if enabled. For a database rollback select a known matching snapshot and cached image ID from above. Isolate access, disable the timer if installed and confirm its job is inactive. Check `/health`: require idle true and maintenance, armed, moving and actuation false. Unknown status requires manual investigation. Stop on errors. Never restore a database over a running server.
+
+```bash
+(
+  set -euo pipefail
+  cd /opt/tierrabot
+  read -rp 'Manual backup directory name (manual-...): ' name
+  [[ $name =~ ^manual-[A-Za-z0-9_-]+$ ]]
+  snap=/srv/tierrabot/backups/$name/simulation.db
+  read -rp 'Matching cached image ID (sha256:...): ' image
+  [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
+  sudo docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+  [[ $(sudo sqlite3 -readonly "$snap" 'pragma integrity_check;') == ok ]]
+  read -rp 'Verified revision, isolation, inactive timer and idle state? Type restore: ' ok
+  [[ $ok == restore ]]
+  sudo docker compose down
+  old=$(sudo mktemp -d /srv/tierrabot/backups/displaced-XXXXXXXX)
+  sudo cp -p /srv/tierrabot/config/server.env "$old/"
+  sudo bash -ec 'for f in /srv/tierrabot/data/simulation.db{,-wal,-shm,-journal}; do
+    if test -f "$f"; then mv "$f" "$1/"; fi
+  done' _ "$old"
+  sudo install -m600 -o tierra-server -g tierra-server "$snap" /srv/tierrabot/data/simulation.db
+  sudo docker image tag "$image" "tierrabot-prod:restore-${image#sha256:}"
+  sudo sed -i "s/^TIERRA_IMAGE=.*/TIERRA_IMAGE=tierrabot-prod:restore-${image#sha256:}/" /srv/tierrabot/config/server.env
+  sudo docker compose up -d --no-build --pull never --wait
+  test "$(sudo docker inspect -f '{{.Image}}' "$(sudo docker compose ps -q server)")" = "$image"
+  curl -fsS http://127.0.0.1:8000/health
+)
+```
+
+Require matching version, disarmed simulation, fresh authentication and saved map reload before reopening access. Keep displaced files for recovery. This assumes compatible host configuration; if a future release changes it, restore that release's reviewed configuration too. Never rebuild a restore tag. Keep the image cached and verify off-host backup recovery independently.
+
+## Other installations only · Git checkout
+
+The remaining procedures assume an administrator-owned Git clone and default `./data` layout. **Do not run them on the M2.2 snapshot.**
+
+### Manual source build
 
 Announce downtime. Stop simulation, disarm and release; stop the Pi agent if connected. Check `/health` locally: require idle true, maintenance false, armed/moving/actuation all false. Unknown means defer. Disable any update timer first. From a clean reviewed checkout, after backup:
 

@@ -1,41 +1,64 @@
-# 2 · Dedicated Linux server
+# 2 · Debian 13 dedicated simulator
 
-Ubuntu 24.04 LTS example. Use a dedicated host, no public ingress, no shared automation or media server. Commands in the server's home directory first. No Pi required. Verify architecture and OS; use [matching vendor instructions](https://docs.docker.com/engine/install/) for other distributions. Hosted image is amd64; build locally on other supported architectures after testing.
+VM 120, `tierrabot`, amd64. Docker CE, Compose and buildx are already installed. Keep Docker administration behind sudo. Never run the editor as root. No Docker group change, socket permission change, new repository, firmware or firewall change is needed.
 
-```sh
-uname -m
-dpkg --print-architecture
-sudo apt update
-sudo apt install -y ca-certificates curl git make sqlite3 python3 util-linux openssl ufw
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" | sudo tee /etc/apt/sources.list.d/docker.list
-sudo apt update
-sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-sudo docker compose version
+## First installation · operator on the VM
+
+Stop any preview after releasing control. Inspect the [installer](../../deploy/install-debian.sh) and privileged inventory locally. Confirm no conflicting containers, timers, proxy or host rules, Docker uses the local system socket and storage is empty. If anything differs, stop. **This is for the empty site only.** No data migration: `./data` remains development-only. A populated site needs an offline backup, integrity check, tested restore and separate migration review before changing paths.
+
+```bash
+cd ~/Projects/Tierrabot
+git status -sb
+less deploy/install-debian.sh
+sudo docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+sudo nft list ruleset
+sudo ss -lntup
+sudo systemctl is-active tierra-update.timer tierra-update.service
 ```
 
-Use only reviewed source. Until pushed, the upstream clone will **not** contain local commits. Transfer a reviewed Git bundle privately or wait for publication. Never deploy a PR checkout. On a new server after publication:
+Expect inactive timer/service. After review, run the following in Bash. The archive is generated as the SSH user. The script checks its SHA-256 before extraction; it only accepts the reviewed `dfd3a35` snapshot. No Git credentials or working tree files enter the production image. The installer itself is a local change and must be reviewed separately.
 
-```sh
-sudo git clone https://github.com/jfrancolopez/Tierrabot.git /opt/tierrabot
+```bash
+(
+  set -euo pipefail
+  cd ~/Projects/Tierrabot
+  sudo -v
+  git archive --format=tar dfd3a352802bd9727b8b6b2546ee61c3a12c50a2 |
+    sudo -n env -i HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+      /bin/bash "$PWD/deploy/install-debian.sh"
+)
+```
+
+First build requires outbound dependency downloads. The installer runs the Docker test stage (including mandatory WebKit), builds the server, creates `tierra-server` without login, installs a root-owned source snapshot in `/opt/tierrabot` and uses a separate Compose project `tierrabot-prod`. `/srv/tierrabot/config/server.env` (0600, linked as `.env`) pins the image, revision, UID/GID, simulation, exact Origin and `/srv/tierrabot/data`. Only that 0700 directory is writable by the app. The existing app generates separate operator and robot keys there. `backups` links to `/srv/tierrabot/backups`; `secrets` remains reserved. Root-only staging and archive paths are printed; keep the verified tar for recovery. Use the current runbook in the development checkout, as the snapshot contains older instructions.
+
+Expect the loopback service to pass health and observer authentication twice, including after restart, with `Integrity OK` from the first backup. Docker's `unless-stopped` policy handles boot. **On failure**, inspect the last completed step, `sudo docker compose ps -a` and private logs from `/opt/tierrabot` if installed. Never clear directories or rerun initialization over partial state. After fixing an interrupted start with verified configuration and built image, use `sudo docker compose up -d --no-build --pull never --wait`. For the separate disposable update/rollback drill run `cd /opt/tierrabot` then `sudo make docker-check` during an idle maintenance window. It builds temporary test images; under sudo its disposable app uses the test runner's UID 0. Production runs with the dedicated UID. Keep the timer off.
+
+## Login and acceptance
+
+Server, after installation:
+
+```bash
 cd /opt/tierrabot
-sudo git log -1 --oneline
-sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tierra-server
-sudo install -d -m700 -o tierra-server -g tierra-server data
-sudo install -m600 .env.example .env
-printf 'TIERRA_UID=%s\nTIERRA_GID=%s\n' "$(id -u tierra-server)" "$(id -g tierra-server)" | sudo tee -a .env
 sudo make doctor
-sudo make docker-up
-sudo make status
+sudo docker compose ps
+sudo docker compose exec -T server id
 curl -fsS http://127.0.0.1:8000/health
-sudo cat data/operator
 ```
 
-First install only. Existing account, `.env` or data? Stop and verify ownership and configuration; never overwrite them. Keep repository, `.env`, deploy scripts and backups root-owned and protected. Only `data/` belongs to the container UID. Defaults: `MODE=simulation`, `HOST_PORT=8000`, `DATA_DIR=./data`, `TIERRA_IMAGE=tierrabot:local`. Source builds set `VERSION` from Git. `ORIGIN` defaults to HTTP loopback. Single worker, read-only root FS, dropped capabilities, restart unless stopped. App creates **two** private random 0600 keys and `data/simulation.db` on first simulation start. No generic default password. Wrong key must fail. A service restart invalidates sessions. To rotate a key, stop, move only that key into a secure private archive, restart and distribute its replacement separately.
+Require `healthy`, nonzero UID/GID, `simulation`, expected revision, idle true and moving/armed/actuation/maintenance false. To transfer **only** the operator key privately, on the VM stage a short-lived copy as jfranco (outside Git), then on a trusted Wayland laptop with clipboard history disabled:
 
-Expect healthy, `armed:false`, `moving:false`, `actuation:false`. On failure run `sudo make logs`, check data UID, key modes and port. For initial laptop test, from laptop home set `SERVER` to your SSH destination then `ssh -N -L 8000:127.0.0.1:8000 "$SERVER"` and use the loopback test in [1](01-local-development.md). Close tunnel before configuring [LAN](03-network-access.md).
+```bash
+# VM, as jfranco
+install -d -m700 "$HOME/.tierra-transfer"
+(umask 077; set -C; sudo cat /srv/tierrabot/data/operator > "$HOME/.tierra-transfer/operator")
+```
 
-For a planned restart, release control or stop the Pi service first, then `sudo docker compose restart server`. Verify health, key access and map reload; after a supervised host reboot repeat those checks. `sudo make docker-down` stops the project without removing data. Offline operation uses cached images; use `sudo docker compose up -d --no-build --pull never --wait` for a previously built local tag. For managed GHCR images follow [4](04-backup-rollback.md).
+```bash
+# Laptop; disable shell tracing and clipboard sync. Use pbcopy on macOS.
+ssh -T jfranco@10.0.0.120 'cat ~/.tierra-transfer/operator' | tr -d '\r\n' | wl-copy
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8000:127.0.0.1:8000 jfranco@10.0.0.120
+```
+
+Open **http://127.0.0.1:8000/** exactly. Paste into Access key, store in a private password manager, clear clipboard (`wl-copy --clear`) and remove only the temporary copy (`ssh jfranco@10.0.0.120 'rm ~/.tierra-transfer/operator'`). Never put keys in URLs, logs or tickets. On exposure stop the service, securely archive the affected key outside the mount, restart and redistribute its generated replacement.
+
+Test invalid login, then Take control → Arm → W → Space, add a marker, save a test map and Release. A second browser should observe, fail to take an occupied lease and be able to stop. Close clients. Verify idle, `sudo make backup`, `sudo docker compose restart server`, then health, fresh login and Load. Repeat after a separately authorized VM reboot. Ctrl-C closes the tunnel. `sudo docker compose down` stops production and retains data. See [recovery](04-backup-rollback.md) and [private iPhone access](03-network-access.md).

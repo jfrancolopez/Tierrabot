@@ -47,7 +47,7 @@ Require successful verification. On failure unplug, check board, cable, port own
 ```sh
 read -rp 'Pi login destination: ' PI
 scp robot/agent/agent.py robot/agent/requirements.txt deploy/tierra-agent.service lan.crt "$PI:"
-sudo cat data/robot | ssh "$PI" 'umask 077; cat > tierra.key'
+sudo cat /srv/tierrabot/data/robot | ssh "$PI" 'umask 077; cat > tierra.key'
 ```
 
 Expect files in Pi home. On SSH failure remove any partial key and repeat after fixing authentication.
@@ -57,7 +57,7 @@ Expect files in Pi home. On SSH failure remove any partial key and repeat after 
 ```sh
 sudo install -m644 lan.crt /usr/local/share/ca-certificates/tierra.crt
 sudo update-ca-certificates
-SERVER_NAME=rover.home.arpa
+SERVER_NAME=tierrabot.ladomum.com
 curl -fsS "https://$SERVER_NAME/health"
 read -rp 'Full verified /dev/serial/by-id/ or by-path link: ' DEVICE
 sudo -u tierra test -r "$DEVICE" && sudo -u tierra test -w "$DEVICE"
