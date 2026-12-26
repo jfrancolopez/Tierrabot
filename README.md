@@ -23,11 +23,15 @@ Open http://127.0.0.1:8000 and paste the key privately. Take control → Arm →
 
 ## Command index
 
+[Coverage in ten steps, measurements and acceptance checklist](docs/coverage.md)
+
 Dedicated Debian VM: [first installation and SSH access](docs/deployment/02-linux-server.md) · [private iPhone setup](docs/deployment/03-network-access.md) · [restore](docs/deployment/04-backup-rollback.md). Run local development targets only in the development checkout.
 
 |Command|Purpose|
 |---|---|
 |`make doctor`|Read-only prerequisites, access and configuration checks.|
+|`bash deploy/release.sh preflight`|Read-only Debian inventory.|
+|`bash deploy/release.sh dry-run FULL_COMMIT`|Check a specific release archive and Compose syntax. Follow the administrator guide before installation.|
 |`make setup`|Native Python 3.12, npm and Playwright setup with uv and Node.|
 |`make web`|Type-check and compile React assets.|
 |`make sim`|Native loopback simulator; Ctrl-C to stop.|

@@ -1,5 +1,7 @@
 # Roadmap • gates in order
 
+**Current gates:** M2.4 [Debian first install](deployment/02-linux-server.md) awaits administrator review, isolated Docker tests and a restore drill. M2.5 [simulation acceptance](coverage.md) can proceed on the temporary preview independently. Measure iPhone performance over approved private HTTPS separately. Future work includes turn dynamics, fine-grid convergence, reviewed use of corrected observations and physical calibration. All powered gates below remain closed.
+
 1. **M2.2 Debian site validation.** Complete the [administrator install](deployment/02-linux-server.md), verify boot, version, backup and recovery. Check LAN-only listeners, DNS, CA distribution, guest denial, Safari and laptop ownership handoff, background/lock behavior. After explicit push approval observe hosted tests and digest, then rehearse release and rollback with disposable server data before timer enablement.
 2. **M2.3 [Drive and Studio](drive-studio.md).** Implemented in simulation. Next: operator review on real phone and laptop, controller handoff, background cancellation, Safari timing and [two-sensor loss/recovery](hardware/04-first-telemetry.md).
    **Independent bench gate (formerly M2.2).** [Print and fill](hardware/00-assembly.md) locally. Identify R3 and switch lugs, check 5 V budget, USB reset and repeated loss/recovery. Record physical ranges, invalid echoes, bumper opens and timing separately. Measure serial polling latency and disconnect detection over Wi-Fi. No motors or pack.

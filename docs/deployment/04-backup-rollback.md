@@ -4,6 +4,8 @@ Run from `/opt/tierrabot`. The Debian installation is a reviewed archive with no
 
 ## Consistent backup
 
+Include `config/release` with encrypted configuration backups. The SQLite snapshot now also covers scenarios, robot profiles and mission definitions. Verify all three libraries after a restore; expect no running mission. Before a cross-version rollback preserve the current release record and restore the matching archived configuration and record. `postcheck.py` compares the running image against that record.
+
 ```sh
 sudo make backup
 sudo docker inspect -f '{{.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$(sudo docker compose ps -q server)"

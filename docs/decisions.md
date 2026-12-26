@@ -1,5 +1,8 @@
 # Decisions
 
+- M2.5: keep GEOS, via Shapely, in a disposable Python process. Check every edge in a conservatively eroded connected component. Compare exact swath unions and precompute sampled crossings for the real-time simulation. Persist mission definitions only. Require a fresh owner, plan token and explicit confirmation for movement. Teach labels are advisory. No path to hardware.
+- M2.4: the administrator selects a full local main commit and verifies a dry-run archive digest. Install from that archive and record the built image ID. Preflight and syntax checks confer no permission to install. Keep the existing site and all populated data outside first-install scope.
+
 - M2.3 replaces M1 fixed geometry with a validated per-scenario room, objects, start and simulation profile snapshot. SQLite adds two tables. Old map revisions stay separate; loading annotations never moves a chassis. Physical measurements are nullable notes only. Simulator speed changes the number of synthetic ticks per real second; expiry, lease, authentication and heartbeat remain on monotonic real time.
 - A single React session serves explicit routes. Compact clients receive changed library, document and event data with telemetry and build bounded trails locally. Full v1 snapshots remain available for compatibility. Future route planning belongs in a cancellable server process. No physical planning or motion.
 
