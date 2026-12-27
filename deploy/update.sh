@@ -8,9 +8,25 @@ flock -n 9 || { echo "Deferred: updater already running" >&2; exit 75; }
 stage=inventory
 trap 'rc=$?; if ((rc != 0 && rc != 75)); then echo "Update failed at $stage (exit $rc); inspect maintenance state" >&2; fi' EXIT
 repo=${TIERRA_REPO:-ghcr.io/jfrancolopez/tierrabot}
+production=false
+if [[ $(pwd -P) == /opt/tierrabot ]]; then
+  production=true
+  [[ $EUID == 0 && $repo == ghcr.io/jfrancolopez/tierrabot ]] || exit 1
+  [[ $(realpath -e .env) == /srv/tierrabot/config/server.env ]] || exit 1
+  export DOCKER_HOST=unix:///var/run/docker.sock
+  unset DOCKER_CONTEXT TIERRA_IMAGE
+  case ${1:-} in
+    pinned) [[ $# == 3 && $2 =~ ^[0-9a-f]{40}$ && $3 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1;;
+    rollback) [[ $# == 1 ]] || exit 1;;
+    *) echo "Use pinned FULL_COMMIT sha256:MANIFEST or rollback" >&2; exit 1;;
+  esac
+elif [[ ${1:-} == pinned ]]; then
+  exit 1
+fi
 config=$(docker compose config --format json)
 port=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["server"]["ports"][0]["published"])' <<<"$config")
 data=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["server"]["volumes"][0]["source"])' <<<"$config")
+if [[ $data == /srv/tierrabot/data ]] && ! $production; then exit 1; fi
 [[ -d "$data" && ! -L "$data" ]] || exit 1
 health() {
   curl --noproxy '*' -fsS --max-time 3 "http://127.0.0.1:$port/health" |
@@ -32,6 +48,12 @@ start() {
   [[ "$(health)" == "$mode" ]] || return 1
   running=$(docker compose ps -q server) || return 1
   [[ -n $running && $(docker inspect -f '{{.Image}}' "$running") == "$id" ]] || return 1
+  if $production; then
+    local want=$revision
+    if [[ $1 != "$candidate" ]]; then want=${installed[0]}; fi
+    curl --noproxy '*' -fsS --max-time 3 "http://127.0.0.1:$port/health" |
+      python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["version"] != sys.argv[1])' "$want" || return 1
+  fi
   printf '%s\n' "$1" > backups/current.digest
 }
 restore() {
@@ -65,11 +87,42 @@ if ! mode=$(health unlocked); then
   echo "Deferred: busy or unavailable before image resolution" >&2
   exit 75
 fi
+if $production; then
+  stage=installed-release
+  [[ $mode == simulation && $data == /srv/tierrabot/data && $port == 8000 ]] || exit 1
+  record=/srv/tierrabot/config/release
+  envfile=/srv/tierrabot/config/server.env
+  mapfile -t installed < "$record"
+  [[ ${#installed[@]} == 3 && ${installed[1]} =~ ^[0-9a-f]{64}$ ]] || exit 1
+  python3 deploy/postcheck.py "${installed[0]}"
+  running=$(docker inspect -f '{{.Config.Image}}' "$cid")
+  [[ $running == "$repo"@sha256:* ]] || exit 1
+  python3 deploy/verify_image.py "${installed[0]}" "${running#*@}"
+  grep -qxF "TIERRA_IMAGE=$running" "$envfile"
+  grep -qxF "VERSION=${installed[0]}" "$envfile"
+  if [[ $1 == rollback ]]; then
+    (cd backups && sha256sum previous.release previous.digest previous.db | cmp - previous.sha256)
+    candidate=$(cat backups/previous.digest)
+    revision=$(head -1 backups/previous.release)
+    [[ $candidate == "$repo"@sha256:* && $candidate != "$running" ]] || exit 1
+    python3 deploy/verify_image.py "$revision" "${candidate#*@}"
+    [[ $(docker image inspect -f '{{.Id}}' "$candidate") == "$(tail -1 backups/previous.release)" ]] || exit 1
+  else
+    revision=$2
+    candidate=$repo@$3
+  fi
+fi
 if [[ ${1:-} != rollback ]]; then
   stage=pull
-  if [[ ${1:-} != offline ]]; then docker pull "$repo:main"; fi
-  stage=candidate-repository-digest
-  next=$(digest "$repo:main")
+  if $production; then
+    next=$candidate
+    docker pull --platform linux/amd64 "$next"
+    python3 deploy/verify_image.py "$revision" "$3"
+  else
+    if [[ ${1:-} != offline ]]; then docker pull "$repo:main"; fi
+    stage=candidate-repository-digest
+    next=$(digest "$repo:main")
+  fi
   stage=running-image
   current=$(docker inspect -f '{{.Image}}' "$cid")
   target=$(docker image inspect -f '{{.Id}}' "$next")
@@ -81,6 +134,10 @@ if [[ ${1:-} != rollback ]]; then
     previous=$(digest "$current")
   fi
   [[ $(docker image inspect -f '{{.Id}}' "$previous") == "$current" ]] || exit 1
+  if $production; then
+    [[ $current == "${installed[2]}" ]] || exit 1
+    previous=$running
+  fi
 fi
 stage=maintenance-acquisition
 (set -C; : > "$data/maintenance")
@@ -102,6 +159,10 @@ else
     rm -f backups/previous.db
   fi
   printf '%s\n' "$previous" > backups/previous.digest
+  if $production; then
+    cp "$record" backups/previous.release
+    (cd backups && sha256sum previous.release previous.digest previous.db > previous.sha256)
+  fi
   stage=final-idle-check
   [[ $(health) == "$mode" && $(docker compose ps -q server) == "$cid" ]] || exit 75
   stage=start-candidate
@@ -113,4 +174,14 @@ else
     exit 1
   fi
 fi
+if $production; then
+  stage=record-release
+  [[ $(health) == simulation ]] || exit 1
+  new_id=$(docker image inspect -f '{{.Id}}' "$candidate")
+  [[ $new_id =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+  sed -i -e "s|^TIERRA_IMAGE=.*|TIERRA_IMAGE=$candidate|" -e "s|^VERSION=.*|VERSION=$revision|" "$envfile"
+  printf '%s\n' "$revision" "${installed[1]}" "$new_id" > "$record.next"
+  mv "$record.next" "$record"
+fi
 rm "$data/maintenance"
+if $production; then python3 deploy/postcheck.py "$revision"; fi

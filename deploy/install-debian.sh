@@ -2,18 +2,27 @@
 # First install only. Invoke through release.sh with a reviewed commit and tar SHA.
 set -euo pipefail
 umask 077
-rev=${1:-}
+snapshot=${1:-}
 archive_sha=${2:-}
+method=${3:-source}
+rev=$snapshot
 app=/opt/tierrabot
 state=/srv/tierrabot
 fail() { echo "Stopped: $*" >&2; exit 1; }
-[[ $rev =~ ^[0-9a-f]{40}$ && $archive_sha =~ ^[0-9a-f]{64}$ ]] || fail "expected full commit and archive SHA256"
+if [[ $snapshot != preflight ]]; then
+    [[ $snapshot =~ ^[0-9a-f]{40}$ && $archive_sha =~ ^[0-9a-f]{64}$ ]] || fail "expected full commit and archive SHA256"
+    [[ $method == source || $method == pinned ]] || fail "unknown installation method"
+fi
 [[ $EUID == 0 && $(hostname -s) == tierrabot && $(dpkg --print-architecture) == amd64 ]] ||
     fail "expected administrator on tierrabot amd64"
 grep -qx 'VERSION_CODENAME=trixie' /etc/os-release || fail "expected Debian 13"
 cd /
-exec 9>/run/tierrabot-install.lock
-flock -n 9 || fail "installation already running"
+export DOCKER_HOST=unix:///var/run/docker.sock
+unset DOCKER_CONTEXT
+if [[ $snapshot != preflight ]]; then
+    exec 9>/run/tierrabot-install.lock
+    flock -n 9 || fail "installation already running"
+fi
 docker version --format 'Engine {{.Server.Version}}'
 docker compose version
 docker buildx version
@@ -27,30 +36,54 @@ for unit in tierra-update.service tierra-update.timer; do
 done
 getent passwd tierra-server >/dev/null && fail "review existing service account"
 getent group tierra-server >/dev/null && fail "review existing service group"
-for d in "$app" "$state" "$state"/{data,backups,config,secrets}; do
+empty_site() {
+  local d entries
+  for d in "$app" "$state" "$state"/{data,backups,config,secrets}; do
     [[ -d $d && $(realpath -e "$d") == "$d" ]] || fail "check directory $d"
     if [[ $d != "$state" ]]; then
         entries=$(find "$d" -mindepth 1 -maxdepth 1 -printf x -quit)
         [[ -z $entries ]] || fail "$d is not empty; preserve and review"
     fi
-done
+  done
+}
+empty_site
+
+if [[ $snapshot == preflight ]]; then
+    docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+    ss -lntup
+    df -h /opt /srv
+    echo "Read-only inventory complete. Review listeners, storage and firewall separately."
+    exit 0
+fi
 
 # Build and test in a private directory before taking ownership of the empty site.
 stage=$(mktemp -d /opt/.tierra-build-XXXXXXXX)
 echo "Staging in $stage"
 cat > "$stage.tar"
 echo "$archive_sha  $stage.tar" | sha256sum --check -
-[[ $(git get-tar-commit-id < "$stage.tar") == "$rev" ]] || fail "archive revision mismatch"
+[[ $(git get-tar-commit-id < "$stage.tar") == "$snapshot" ]] || fail "archive revision mismatch"
 (umask 022; tar --no-same-owner -xf "$stage.tar" -C "$stage")
 cd "$stage"
-image=tierrabot-prod:$rev
-tags=$(docker image ls -q "$image")
-[[ -z $tags ]] || fail "image tag already present; review existing release"
+if [[ $method == pinned ]]; then
+    read -r rev digest expected < deploy/m27.pin
+    [[ $rev =~ ^[0-9a-f]{40}$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $expected =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid release pin"
+    image=ghcr.io/jfrancolopez/tierrabot@$digest
+    docker pull --platform linux/amd64 "$image"
+    python3 deploy/verify_image.py "$rev" "$digest"
+else
+    image=tierrabot-prod:$rev
+    tags=$(docker image ls -q "$image")
+    [[ -z $tags ]] || fail "image tag already present; review existing release"
+fi
 docker build --target tests -t "tierrabot-prod-tests:$rev" .
 docker run --rm --network none --shm-size=512m "tierrabot-prod-tests:$rev"
-docker build --target server --build-arg VERSION="$rev" -t "$image" .
+if [[ $method == source ]]; then
+    docker build --target server --build-arg VERSION="$rev" -t "$image" .
+fi
 image_id=$(docker image inspect --format '{{.Id}}' "$image")
+[[ $method == source || $image_id == "$expected" ]] || fail "image configuration digest mismatch"
 
+empty_site
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tierra-server
 uid=$(id -u tierra-server)
 gid=$(id -g tierra-server)
@@ -59,6 +92,7 @@ chown root:root "$app" "$state" "$state"/{backups,config,secrets}
 chmod 755 "$app"
 chmod 711 "$state"
 chmod 700 "$state"/{backups,config,secrets,data}
+empty_site
 chown tierra-server:tierra-server "$state/data"
 runuser -u tierra-server -- test -w "$state/data"
 cd "$app"
@@ -78,9 +112,9 @@ TIERRA_UID=$uid
 TIERRA_GID=$gid
 DATA_DIR=$state/data
 EOF
-set +C
 ln -s "$state/config/server.env" .env
 printf '%s\n' "$rev" "$archive_sha" "$image_id" > "$state/config/release"
+set +C
 docker compose config --format json | python3 deploy/validate_compose.py "$uid:$gid" "$image"
 verify() {
     curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8000/health |
@@ -107,10 +141,13 @@ PY
 }
 docker compose up -d --no-build --pull never --wait --wait-timeout 90
 verify
+keys=$(sha256sum "$state/data/operator" "$state/data/robot")
 python3 deploy/backup.py
 docker compose restart server
 docker compose up -d --no-build --pull never --wait --wait-timeout 90
 verify
+[[ $keys == "$(sha256sum "$state/data/operator" "$state/data/robot")" ]] || fail "credentials changed on restart"
+[[ $(sqlite3 -readonly "$state/data/simulation.db" 'pragma integrity_check;') == ok ]] || fail "database integrity"
 docker compose ps
 python3 deploy/postcheck.py "$rev"
 echo "Loopback simulator ready. Retain $stage.tar as the reviewed source archive."

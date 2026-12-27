@@ -35,6 +35,7 @@ Dedicated Debian VM: [first installation and SSH access](docs/deployment/02-linu
 |---|---|
 |`make doctor`|Read-only prerequisites, access and configuration checks.|
 |`bash deploy/release.sh preflight`|Read-only Debian inventory.|
+|`bash deploy/release.sh dry-run-pinned FULL_SNAPSHOT_COMMIT`|[M2.8 administrator guide](docs/deployment/06-debian-release.md): M2.7 image, first install, backup, update and rollback.|
 |`python3 deploy/check_release.py`|Check the production Compose template and rejection cases without Docker daemon access.|
 |`bash deploy/release.sh dry-run FULL_COMMIT`|Check a specific release archive and Compose syntax. Follow the administrator guide before installation.|
 |`make setup`|Native Python 3.12, npm and Playwright setup with uv and Node.|

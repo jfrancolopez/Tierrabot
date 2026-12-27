@@ -1,5 +1,15 @@
 # Progress
 
+## M2.8 · local preparation
+
+Hosted Check and Publish passed for M2.7, including Docker tests, integration, diagnostic build and SHA publication. Anonymous registry verification matched the SHA tag, main and digest manifest; hashed the configuration blob, checked size, Linux amd64, revision, version environment and Uvicorn command. [Immutable identities](../deploy/m27.pin). No local image pull or runtime verification.
+
+Combined local regression with deployment changes: **139 passed + 9 subtests in 178.06 s**. Operator review: 688,639 bytes, SHA-256 `f3bf109708528718a59ce17f2c4c85889c1d1746a2b95a82438e75a2cdbacb1a`.
+
+M2.7 published to GitHub main at `41957a35365649e26476d05b21639c8bfa39133e` after review of six commits. Fresh pre-push build and native regression: 137 tests and 9 subtests passed in 176.84 s, including both engines. Diagnostic firmware compiled; no upload. [Hosted workflow](https://github.com/jfrancolopez/Tierrabot/actions/runs/52150487464). The loopback preview previously passed the idle replacement, data, key, observer and asset checks. The ignored `.local/m27/operator-review.html` contains eight embedded synthetic views, including 1600 × 1000 desktop Studio. WebKit and Chromium decoded all eight offline.
+
+[Debian rehearsal](deployment/06-debian-release.md): eight unprivileged deployment tests passed, including fake Docker with real SQLite, corrupt rollback rejection, automatic recovery, explicit rollback, source drift and mutable pin rejection. Compose policy rejected 12 unsafe settings. Ordinary preflight found inaccessible secrets and Docker inventory; local Docker targets denied socket access. Next: administrator review, disposable real Docker rehearsal, first-install approval, restart/restore, LAN isolation, CA trust and physical phone acceptance. No production or hardware change.
+
 ## M2.7
 
 Final native run: **137 passed + 9 subtests in 176.13 s**. Removed an extra desktop margin that caused 8 px of scrolling at 1366 × 768 in Step mode. The ignored `.local/m27/report.html` contains 131 application results and 72 images including 24 M2.6 comparisons. Both engines decoded the entire report offline. Six host updater tests passed separately within the combined total. Vite/TypeScript, diagnostic compilation, production policy validation, Ruff F/I and Prettier passed. The local Docker socket denied both Docker targets; leave those and M2.7 hosted publication open. Next: idle private preview check and device acceptance.

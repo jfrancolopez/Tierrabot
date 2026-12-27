@@ -1,6 +1,6 @@
 # Roadmap • gates in order
 
-M2.7: [mobile controller, Studio guide and QA](m27.md). The M2.6 hosted update/rollback and publish gate passed in run 52039947876. M2.7 needs its own approved hosted run, followed by independent iPhone, laptop, network and administrator acceptance.
+M2.8: [Debian rehearsal and operator review](deployment/06-debian-release.md). M2.7 [mobile controller, Studio guide and QA](m27.md) passed hosted Check and Publish in run 52150487464. The GHCR pin was verified remotely. Next: administrator inventory, isolated Docker rehearsal, independent iPhone, laptop and private network acceptance.
 
 M2.6: [automated QA and synthetic excavation](m26.md). Remaining gates: private operator evaluation, real vehicle geometry and independent elevation surveys. Validate actual soil removal, clearance and structural safety separately before considering any powered experiment.
 

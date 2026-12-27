@@ -1,5 +1,7 @@
 # 4 · Backup, updates and recovery
 
+For the pinned Debian snapshot use the [digest update and rollback commands](06-debian-release.md#future-compatible-image-update-or-rollback). The checkout timer below is incompatible with that installation.
+
 Run from `/opt/tierrabot`. The Debian installation is a reviewed archive with no `.git`. `deploy/backup.py` reads the absolute bind source from Compose. `backups/` is a link to root-only `/srv/tierrabot/backups`. Preserve `/srv/tierrabot/config/server.env`, both private keys and Caddy trust material separately in encrypted backups. Never commit them. SQLite stores simulated events and maps.
 
 ## Consistent backup
