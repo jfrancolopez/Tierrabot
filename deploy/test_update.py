@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 
 from deploy.check import registry
+from deploy.verify_image import reference, verify
 
 SCRIPT = Path(__file__).with_name("update.sh").resolve()
 FAKE = """#!/usr/bin/env python3
@@ -52,6 +53,46 @@ else:sys.exit(2)
 
 
 class Update(unittest.TestCase):
+    def test_pinned_preflight(self):
+        rev = "a" * 40
+        digest = "sha256:" + "c" * 64
+        ref = reference(rev, digest)
+        config = dict(
+            Labels={"org.opencontainers.image.revision": rev},
+            Env=["TIERRA_VERSION=" + rev],
+            WorkingDir="/app",
+            Cmd="python -m uvicorn apps.server.main:app --host 0.0.0.0 --port 8000 --ws-max-size 32768".split(),
+        )
+        image = dict(
+            Id="sha256:" + "b" * 64,
+            Os="linux",
+            Architecture="amd64",
+            Config=config,
+            RepoDigests=[ref],
+        )
+        self.assertEqual(verify(image, rev, digest), image["Id"])
+        for patch in [
+            dict(Architecture="arm64"),
+            dict(RepoDigests=[]),
+            dict(Id="bad"),
+            *(
+                dict(Config=config | change)
+                for change in [
+                    dict(Cmd=[]),
+                    dict(Entrypoint=["other"]),
+                    dict(Env=[]),
+                    dict(WorkingDir="/"),
+                ]
+            ),
+        ]:
+            with self.assertRaises(ValueError):
+                verify(image | patch, rev, digest)
+        for bad in ["main", digest[:-1], digest + "0", "latest", ref]:
+            with self.assertRaises(ValueError):
+                reference(rev, bad)
+        with self.assertRaises(ValueError):
+            verify(image, "d" * 40, digest)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

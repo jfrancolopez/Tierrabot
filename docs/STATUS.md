@@ -2,6 +2,8 @@
 
 ## M2.7
 
+Release preparation: verified the M2.6 GHCR manifest and configuration by digest, compared platform, command and revision. Six isolated updater/image tests and twelve unsafe Compose rejections passed. Preflight still requires administrator Docker inspection. Next: local daemon image-ID verification and staging only after separate approval.
+
 Baseline `1e446a5` published successfully by Actions 52039947876. Captured 24 reference screens using isolated servers and two engines. Drive before: 65,513 B JS and 2,519 B CSS gzip. Initial controller and recovery checks: 28 operator/web/gallery checks and a later 7-test mobile run passed. Includes delayed observer STOP, lost telemetry, rotation, lock simulation, per-device controls and launch icons. Next: stricter geometry checks, Studio workflows, release verification and full regression.
 
 ## M2.6
