@@ -65,6 +65,7 @@ def test_measured_fixture(passes, distance, turns, percent):
     if passes == 3:
         assert r["gain"] < 1e-7
     if passes == 1:
+        assert r["losses"]["alternative"] > 0
         d.options.recovery = True
         recovered = plan(d)
         assert (
@@ -94,6 +95,10 @@ def test_terrain(surface):
     assert min(g.remaining) >= 0 and g.removed == pytest.approx(g.volume)
     assert g.stats()["remaining"] >= 0
     assert max(g.passes) <= 3
+    for i in range(0, len(g.initial), 13):
+        cell = g.cell(i)
+        assert cell["target"] <= cell["current"] <= cell["initial"]
+        assert cell["confidence"] == "synthetic only"
 
 
 @pytest.mark.parametrize("seed", [1301, 1302, 1303, 1304, 1305, 1306, 1307, 1308])

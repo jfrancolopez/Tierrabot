@@ -2,6 +2,8 @@
 
 ## M2.6
 
+Application suite: 118 passed in 133.40 s with both browser engines mandatory. A screenshot showed fixed STOP covering part of the sticky map footer at laptop height; adjusted the map panel's scroll bounds. Live area on replan now uses actual cell history; alternative-route swaths distinguish demonstrated missed cells from uncertain reach. Next: combined host and application regression, release dry-run and private preview.
+
 Update validation now includes a fifth test exercising registry GETs and validating retrieved digests and sizes, plus two real loopback server tests of lease, pause, manual motion and connected fake-agent maintenance gating. All seven passed without Docker. Cleanup preserves the first failure. Next: hosted Docker run after publication approval.
 
 Both desktop browser journeys completed two missions with synthetic hills and verified CSV download. Eight bench tests passed using PTY and fake agents; a static range triggers an advisory, never a physical fault diagnosis. Twelve observer STOP cycles under planning and execution had zero failed acknowledgements. Next: run the integrated suite after viewport and payload safeguards.

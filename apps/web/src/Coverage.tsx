@@ -660,8 +660,9 @@ export default function Coverage({
               </p>
             ))}
             <p>
-              Missed includes lane and offset gaps within an optimistic reach
-              envelope. Pivot clearance can limit recovery.
+              Alternative: missed by this route, swept by another checked
+              candidate. Uncertain: inside the reach envelope but no candidate
+              demonstrated a productive approach.
             </p>
           </details>
           {plan.gain < plan.area * 0.001 && (
@@ -690,7 +691,12 @@ export default function Coverage({
                 <span>Outside reach {soil.inaccessible.toFixed(4)} m³</span>
                 <span>Finished {area(soil.finished)}</span>
                 <span>
-                  Working {(m.productive / s.scene.robot.speed).toFixed(1)} s
+                  Working {(m.productive / s.scene.robot.speed).toFixed(1)} /{" "}
+                  {(
+                    (selected.distance - selected.empty) /
+                    s.scene.robot.speed
+                  ).toFixed(1)}{" "}
+                  s estimated
                 </span>
                 <span>
                   Loose {(soil.removed * 1000 * o.expansion).toFixed(2)} L

@@ -1,5 +1,7 @@
 # Studio coverage · simulation only
 
+See [M2.6](m26.md) for automatic placement, recovery, synthetic excavation, robot design comparison and reproducible validation. Measurements below marked `164c1b9` describe the earlier implementation.
+
 ## Ten steps
 
 1. Check `/health` for simulation and `actuation:false`. Open `/studio`, sign in and take control. Stay disarmed. Leave the red STOP accessible.
@@ -27,9 +29,9 @@ Route #1 is the lowest-cost candidate. The server recomputes a selection against
 
 The worker has 18 CPU seconds, 22 seconds wall time and a 768 MiB address-space limit. Simplify beyond 650 buffered vertices, 200 lanes per orientation or 1,600 segments. The simulator follows ideal centreline pivots and translation at profile limits; manual trim, acceleration and wheel transients are outside this model. It requires aligned estimate and truth. A delayed ticker faults. Loss of control interrupts. Manual arming is separate.
 
-Live heat uses cell centres spaced by max(4 cm, longest room dimension / 140). Green means one crossing, blue repeated, amber missed, grey outside estimated reach, red restricted. Sampling can miss thin features. The estimate of reachable area is an upper bound. Coverage history uses up to the last 1,600 actual working strips on replan with unchanged width and offset; resets and definition loads clear it. Skipped work earns no coverage. A new plan resets bucket counters. Saved drafts contain scenario and settings; export omits measured calibration. No checkpoints, authority or execution state survive restart.
+Live heat uses the synthetic terrain cell centres, 5 cm apart by default. Green means one crossing, blue repeated, amber missed, grey outside estimated reach, red restricted. Sampling can miss thin features. The estimate of reachable area is an upper bound. Geometric coverage history uses up to the last 1,600 actual working strips on compatible replans with unchanged width and offset; resets and definition loads clear it. Skipped work earns no coverage. A new plan resets bucket counters. Saved drafts contain scenario and settings; export omits measured calibration. No checkpoints, authority or execution state survive restart.
 
-Volume per eligible crossing in litres = cell area × assumed depth × efficiency × expansion × 1,000. Default collection counts new cells only. Capacity is US gallons × 3.785411784 × usable fraction. The simulated pose stops at the crossing that fills the bucket, including at 5× speed. Volume is quantized to a whole cell and may exceed capacity by up to one cell. A station trip retraces the current line to its start, follows checked connectors and reverses to the checkpoint. All amounts are estimates. Teach observations are contextual notes; inspect the map and decide whether to change exclusions or run cleanup. They never authorize motion.
+Collected litres per eligible crossing = cell area × min(nominal depth, remaining depth) × efficiency × expansion × 1,000. Default collection counts new cells only. Repeat excavation permits one cut per cell per pass. Capacity is US gallons × 3.785411784 × usable fraction. The simulated pose stops at the crossing that fills the bucket, including at 5× speed. Volume is quantized to a whole cell and may exceed capacity by up to one cell. A station trip retraces the current line to its start, follows checked connectors and reverses to the checkpoint. All amounts are estimates. Teach observations are contextual notes; inspect the map and decide whether to change exclusions or run cleanup. They never authorize motion.
 
 ## Local measurements
 

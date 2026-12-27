@@ -534,12 +534,19 @@ def plan(definition, start=None, cuts=(), selection=None):
     walls = rest.difference(space.zone.buffer(-opt.edge))
     rest = rest.difference(walls)
     obstacles = rest.intersection(space.blocked.buffer(space.radius + opt.margin))
+    # Only call an uncovered patch demonstrably reachable when a second
+    # checked candidate actually sweeps it. The dilated envelope alone
+    # cannot guarantee a productive approach at the required heading.
+    missed = space.reach.difference(union)
+    alternatives = sh.union_all([shape for _, _, shape in candidates])
+    proven = missed.intersection(alternatives)
     losses = dict(
         disconnected=separated.area,
         wall=walls.area,
         obstacle=obstacles.area,
         pivot=rest.difference(obstacles).area,
-        missed=space.reach.difference(union).area,
+        alternative=proven.area,
+        uncertain=missed.difference(proven).area,
     )
     # A full bucket returns along the current verified segment to its first
     # endpoint, then along a prevalidated path to the station. Same edges back.

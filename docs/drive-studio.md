@@ -22,4 +22,6 @@ Take control and stay disarmed to edit. Click the collapsible headings beside th
 
 ## Supervised coverage simulation
 
+For a changed chassis, choose **Settings → Automatic start placement** before saving if the old centre no longer fits. Use **Studio → Coverage → Design Comparison** for independent synthetic trials. The [M2.6 guide](m26.md) explains the layer selector, imported elevation matrices, depth limits and report.
+
 See [Coverage in ten steps](coverage.md). Studio subscribes to plans and heatmaps. Drive receives the mission phase and retains STOP access. A mission uses ideal pivots and straight segments with explicit simulation confirmation. Manual controls require a separate arm action. Review exclusions and replan after interruptions.

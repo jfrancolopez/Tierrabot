@@ -117,6 +117,9 @@ class Mission:
             sum(z for z, c in zip(self.ground.remaining, self.cells) if c == "x")
             * self.ground.area
         )
+        # Exact strip boundaries can differ from sampled hits. Reuse actual
+        # crossing history for live progress, not the prior polygon estimate.
+        self.cells = ["." if c == "1" else c for c in self.cells]
         for i, n in enumerate(self.ground.history):
             if n:
                 self.cells[i] = str(n)
