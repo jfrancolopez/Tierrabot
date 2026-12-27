@@ -2,6 +2,12 @@
 
 ## M2.6
 
+Final native run at `fcd1127`: **123 tests + 9 subtests passed in 137.88 s**. The local HTML report covers the 118 application tests (zero skips, 22 embedded images); five deployment tests are outside `tests/conftest.py`. Verified the renewal probe independently against a temporary server, including 110 renewals, STOP, save and reload. TypeScript/Vite, Ruff imports and undefined symbols, Prettier, diagnostic firmware compilation, production policy checks and archive dry-run passed. See [measurements](m26.md).
+
+Temporary preview `fcd1127-preview` on loopback port 18000: idle and no established clients before replacement, maintenance held for the snapshot and shutdown. Rollback copy retained privately. Verified SQLite integrity and table contents, both credentials, authenticated observer, route responses, built assets and idle/disarmed/stationary simulation with actuation disabled. No production or hardware change.
+
+Open gates: Docker socket access denied for both Docker targets. Confirm the hosted check including actual registry pulls and rollback after authorized publication; obtain job logs for exact attribution. Administrator inventory, permanent installation, reboot and restore tests remain outstanding. Physical operator, network, geometry and soil validation remain separate.
+
 Application suite: 118 passed in 133.40 s with both browser engines mandatory. A screenshot showed fixed STOP covering part of the sticky map footer at laptop height; adjusted the map panel's scroll bounds. Live area on replan now uses actual cell history; alternative-route swaths distinguish demonstrated missed cells from uncertain reach. Next: combined host and application regression, release dry-run and private preview.
 
 Update validation now includes a fifth test exercising registry GETs and validating retrieved digests and sizes, plus two real loopback server tests of lease, pause, manual motion and connected fake-agent maintenance gating. All seven passed without Docker. Cleanup preserves the first failure. Next: hosted Docker run after publication approval.
