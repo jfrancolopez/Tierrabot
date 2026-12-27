@@ -59,8 +59,8 @@ export function Num({
         inputMode="decimal"
         required={!optional}
         placeholder="Uncalibrated"
-        min={min}
-        max={max}
+        min={unit && min != null ? min / units[unit] : min}
+        max={unit && max != null ? max / units[unit] : max}
         step={step}
         value={
           text ??
@@ -70,6 +70,7 @@ export function Num({
               ? display(value, unit)
               : Number(value.toFixed(6)))
         }
+        onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {
           edit(e.target.value);
           const n = e.target.valueAsNumber;

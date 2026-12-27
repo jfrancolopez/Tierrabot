@@ -260,23 +260,6 @@ export function Overlay({
         stroke="#ffdf84"
         strokeWidth=".05"
       />
-      {s.events.map(
-        (e) =>
-          e.pose &&
-          e.scenario === s.scene.name && (
-            <circle
-              key={e.id}
-              cx={e.pose[0]}
-              cy={e.pose[1]}
-              r=".06"
-              fill="#d19aff"
-            >
-              <title>
-                {e.label} · {e.note}
-              </title>
-            </circle>
-          ),
-      )}
     </>
   );
 }
@@ -430,7 +413,9 @@ export default function Coverage({
         "Stuck",
         "Excessive wheel slip",
         "Obstacle encountered",
-      ].includes(e.label) && e.scenario === s.scene.name,
+      ].includes(e.label) &&
+      e.scenario === s.scene.name &&
+      !s.events.some((x) => x.label === "Undo" && x.target === e.id),
   );
   return (
     <details className="coverage">
@@ -441,6 +426,36 @@ export default function Coverage({
           {plan && !changed ? ` · ${progress.toFixed(1)}%` : ""}
         </small>
       </summary>
+      {plan && !changed && (
+        <div className="live-progress">
+          <b>
+            {phase} · {progress.toFixed(1)}% area
+          </b>
+          <progress
+            aria-label="Work area covered"
+            value={Math.min(progress, 100)}
+            max={100}
+          />
+          <span>
+            {area(Math.max(0, plan.area - m.covered))} remaining · Pass {m.lap}/
+            {selected?.passes}
+          </span>
+          <span>
+            Bucket {m.bucket.toFixed(1)} / {m.capacity.toFixed(1)} L
+          </span>
+          <button
+            onClick={() =>
+              document
+                .querySelector("#execution")
+                ?.scrollIntoView({ block: "center" })
+            }
+          >
+            {phase === "Waiting for bucket"
+              ? "Bucket actions"
+              : "Mission controls"}
+          </button>
+        </div>
+      )}
       <p>
         Simulation only ·{" "}
         {s.driver ? "Disarm before planning" : "Take control below to plan"}
@@ -517,7 +532,7 @@ export default function Coverage({
           )}
         </details>
         <Design s={s} send={send} o={o} />
-        <details>
+        <details id="zone">
           <summary>Work zone & station</summary>
           <label>
             Zone name
@@ -633,6 +648,7 @@ export default function Coverage({
           ))}
         </details>
         <button
+          id="generate"
           className="primary"
           disabled={pendingScene || !!draw || s.paused}
           onClick={() => {
@@ -653,7 +669,12 @@ export default function Coverage({
             {area(plan.reachable)} potential reach.
           </p>
           <details>
-            <summary>Uncovered area estimates</summary>
+            <summary id="results">Uncovered area estimates</summary>
+            <p>
+              Some soil is too close to a wall or obstacle for the robot to
+              turn. Changing lane direction may close other gaps. Keep the
+              safety margins and exclusions in place.
+            </p>
             {Object.entries(plan.losses).map(([key, value]) => (
               <p key={key}>
                 {key}: {area(value)}
@@ -727,7 +748,7 @@ export default function Coverage({
             {dist(selected.saved)}.
           </p>
           <details>
-            <summary>Route comparison</summary>
+            <summary id="compare">Route comparison</summary>
             <p>
               First pass · mint work, violet transit. Choose a route to check it
               on the map. #1 has the lowest cost.
@@ -854,7 +875,7 @@ export default function Coverage({
           </div>
         </>
       )}
-      <fieldset disabled={!s.driver}>
+      <fieldset id="execution" disabled={!s.driver}>
         {intent &&
           intent.token === m.token &&
           intent.phase === phase &&

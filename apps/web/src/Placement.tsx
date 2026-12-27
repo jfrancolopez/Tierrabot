@@ -44,7 +44,12 @@ export default function Placement({
       >
         Find nearest valid start
       </button>
-      {proposal?.error && <p role="alert">{proposal.error}</p>}
+      {proposal?.error && (
+        <p role="alert">
+          {proposal.error}. Check room size, obstacles and the space needed to
+          turn. Try a different corner or a smaller profile.
+        </p>
+      )}
       {proposal?.start && (
         <>
           <p>

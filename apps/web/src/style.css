@@ -23,8 +23,7 @@
   box-sizing: border-box;
 }
 body {
-  padding: env(safe-area-inset-top) var(--right) calc(84px + var(--bottom))
-    var(--left);
+  padding: var(--top) var(--right) calc(84px + var(--bottom)) var(--left);
   margin: auto;
 }
 header,
@@ -209,8 +208,12 @@ p,
   flex-wrap: wrap;
 }
 .wrap button {
+  flex: 1 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.console .wrap button {
   flex: 1;
-  white-space: nowrap;
 }
 .ranges {
   justify-content: space-between;
@@ -375,6 +378,11 @@ p,
   padding: 8px 14px;
   min-width: 190px;
   z-index: 2;
+  max-height: min(40dvh, 330px);
+  overflow: auto;
+}
+.tools details[open] summary {
+  color: var(--mint);
 }
 .tools span {
   margin-left: auto;

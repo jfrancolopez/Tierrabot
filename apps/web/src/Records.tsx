@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { State, Send } from "./types";
 const labels = [
   "Bucket full",
@@ -102,11 +102,39 @@ export function Maps({ s, send }: { s: State; send: Send }) {
     </details>
   );
 }
-export function Teach({ s, send }: { s: State; send: Send }) {
+export function Teach({
+  s,
+  send,
+  review,
+}: {
+  s: State;
+  send: Send;
+  review: () => void;
+}) {
+  const [note, write] = useState("");
   const invalid = new Set(
     s.events.filter((e) => e.label === "Undo").map((e) => e.target),
   );
-  const latest = s.events.find((e) => e.label !== "Undo" && !invalid.has(e.id));
+  const valid = s.events.filter(
+    (e) => e.label !== "Undo" && !invalid.has(e.id),
+  );
+  const latest = valid[0];
+  const here = valid.filter((e) => e.scenario === s.scene.name && e.pose);
+  const repeated = (label: string) =>
+    here.find(
+      (a) =>
+        a.label === label &&
+        here.some(
+          (b) =>
+            a !== b &&
+            b.label === label &&
+            Math.hypot(a.pose![0] - b.pose![0], a.pose![1] - b.pose![1]) <= 0.5,
+        ),
+    );
+  const stuck = repeated("Stuck"),
+    missed = repeated("Missed area"),
+    m = s.mission;
+  const slip = here.filter((e) => e.label === "Excessive wheel slip").length;
   const tap = useRef({ label: "", time: 0 });
   function record(label: string, extra = {}) {
     if (
@@ -117,13 +145,28 @@ export function Teach({ s, send }: { s: State; send: Send }) {
       return;
     }
     tap.current = { label, time: performance.now() };
-    send("event", { id: crypto.randomUUID(), label, ...extra });
+    send("event", {
+      id: crypto.randomUUID(),
+      label,
+      note: note.trim(),
+      ...extra,
+    });
+    write("");
   }
   return (
     <section>
       <h2>
         Teach <small>{s.active.toFixed(1)} s active</small>
       </h2>
+      <label>
+        Observation note
+        <input
+          maxLength={300}
+          value={note}
+          onChange={(e) => write(e.target.value)}
+          placeholder="Optional · next label"
+        />
+      </label>
       <div className="wrap">
         {labels.map((l) => (
           <button
@@ -142,6 +185,54 @@ export function Teach({ s, send }: { s: State; send: Send }) {
         </button>
       </div>
       <p>Latest · {s.events[0]?.label ?? "—"}</p>
+      <div className="advice">
+        {stuck && (
+          <p>
+            Stuck twice within 0.5 m near{" "}
+            {stuck
+              .pose!.slice(0, 2)
+              .map((n) => n.toFixed(2))
+              .join(", ")}{" "}
+            m. Inspect the obstacle and clearances before continuing.
+          </p>
+        )}
+        {missed && (
+          <p>
+            Repeated missed material within 0.5 m. Try edge recovery in a new
+            plan.{" "}
+            <button
+              disabled={
+                !s.driver ||
+                s.armed ||
+                !!s.moving ||
+                ["Paused", "Planning", "Waiting for bucket"].includes(s.phase)
+              }
+              onClick={review}
+            >
+              Enable recovery in draft
+            </button>
+          </p>
+        )}
+        {slip >= 2 && (
+          <p>
+            {slip} wheel slip reports. Check wheel diameter and trim against a
+            measured reference before recalibrating.
+          </p>
+        )}
+        {m && m.replacements > Math.floor(m.total / m.capacity) && (
+          <p>
+            {m.replacements} changes exceed the{" "}
+            {Math.floor(m.total / m.capacity)} full loads estimated from
+            collected volume. Check fill fraction and usable capacity.
+          </p>
+        )}
+        {m && m.distance > 2 && m.productive / m.distance < 0.65 && (
+          <p>
+            Over 35% of travel was dry. Compare empty travel across routes and
+            review station placement.
+          </p>
+        )}
+      </div>
       {s.driver && latest?.label === "At reference" && !s.moving && (
         <form
           onSubmit={(e) => {
@@ -187,12 +278,20 @@ export function Teach({ s, send }: { s: State; send: Send }) {
           />
           <button disabled={!s.driver}>Log preparation</button>
         </form>
-        {s.events.map((e) => (
+        <p>
+          Latest 15 events · oldest first. Map numbers match this list for the
+          current scenario. Corrections append to the original record.
+        </p>
+        {[...s.events].reverse().map((e, i) => (
           <p
             key={e.id}
             style={{ textDecoration: invalid.has(e.id) ? "line-through" : "" }}
           >
-            {new Date(e.time * 1000).toLocaleTimeString()} · {e.label} {e.note}{" "}
+            #{i + 1} · {new Date(e.time * 1000).toLocaleTimeString()} ·{" "}
+            {e.scenario} · {e.label} {e.note}{" "}
+            {e.target &&
+              s.events.some((x) => x.id === e.target) &&
+              `for #${s.events.length - s.events.findIndex((x) => x.id === e.target)} `}
             {e.pass_number && ` · pass ${e.pass_number}`}
             {e.clearance != null && `${e.clearance} m`}
             {s.driver && (
@@ -202,7 +301,9 @@ export function Teach({ s, send }: { s: State; send: Send }) {
                     `Correction for ${e.label}`,
                     e.note || "",
                   );
-                  if (note) record("Correction", { target: e.id, note });
+                  if (note?.trim() && note.length <= 300)
+                    record("Correction", { target: e.id, note });
+                  else if (note) alert("Use 1–300 characters");
                 }}
               >
                 Correct

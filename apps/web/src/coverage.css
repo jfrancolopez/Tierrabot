@@ -106,3 +106,27 @@
 .coverage [role="alert"] {
   color: #ffbf75;
 }
+.guide[open],
+.live-progress {
+  background: var(--panel);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-left: 3px solid var(--mint);
+}
+.live-progress {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.live-progress progress {
+  width: 100%;
+  accent-color: var(--mint);
+}
+.advice p {
+  border-left: 3px solid var(--amber);
+  padding-left: 10px;
+}
+.studio details:target,
+.studio details[id]:focus {
+  outline: 2px solid var(--amber);
+}

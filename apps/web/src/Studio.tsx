@@ -8,6 +8,148 @@ import Controls from "./Controls";
 import MapView from "./MapView";
 import { Maps, Teach } from "./Records";
 
+const steps = [
+  [
+    "Project",
+    "Load a saved scenario or duplicate it under a new name. Save a mission to keep the project with its route settings.",
+    "#room",
+  ],
+  [
+    "Room & start",
+    "Set dimensions and units, then choose a corner. If the robot does not fit, request automatic placement and check the proposed shift.",
+    "#room",
+  ],
+  [
+    "Robot",
+    "Save your room edits first. Open Settings in the top menu to choose a profile and verify the tool width.",
+    "#robot-summary",
+  ],
+  [
+    "Obstacles",
+    "Add solid objects or exclusions. Tap an object on the map to edit it. Save changes before planning.",
+    "#objects",
+  ],
+  [
+    "Work area",
+    "Use the room or draw a boundary. Keep structural exclusions clear. Set excavation depth in synthetic terrain.",
+    "#zone",
+  ],
+  [
+    "Route",
+    "Choose a strategy and pass count, then compare routes. Generation never starts motion.",
+    "#generate",
+  ],
+  [
+    "Compare",
+    "Review travel and uncovered area. White marks the current segment; mint arrows show work direction. Dashed links are dry travel.",
+    "#compare",
+  ],
+  [
+    "Run",
+    "Preview the chosen route. Starting or resuming needs a separate confirmation. STOP interrupts from any screen.",
+    "#execution",
+  ],
+  [
+    "Results",
+    "Check remaining depth, missed area and material estimates. Save a mission definition for a fresh run.",
+    "#results",
+  ],
+];
+function reveal(selector: string) {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (!el) return;
+  for (let node: HTMLElement | null = el; node; node = node.parentElement)
+    if (node instanceof HTMLDetailsElement) node.open = true;
+  el.scrollIntoView({ block: "start" });
+  if (!el.matches("button,summary,select,input")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+function Guide({ s, send, locked }: { s: State; send: Send; locked: boolean }) {
+  const [index, step] = useState(0);
+  const [title, help, target] = steps[index];
+  function example() {
+    let name = "Crawlspace",
+      n = 2;
+    while (s.scenes.includes(name)) name = `Crawlspace ${n++}`;
+    send("configure", {
+      scene: {
+        ...s.defaults,
+        name,
+        width: 5,
+        height: 6.6,
+        shapes: [],
+        start: [0.5, 0.5, 0],
+      },
+    });
+  }
+  return (
+    <details className="guide">
+      <summary>Guided setup · project to results</summary>
+      <p>
+        {s.driver
+          ? "Disarm and save edits before creating a new example."
+          : "Take control below to create a project."}{" "}
+        Example: 355 ft² · 4 in synthetic goal. Creates a new scenario and
+        resets this simulation.
+      </p>
+      <button
+        disabled={locked || s.phase !== "Draft" || s.distance > 0}
+        onClick={example}
+      >
+        Create crawlspace example
+      </button>
+      <label>
+        Step
+        <select
+          aria-label="Setup step"
+          value={index}
+          onChange={(e) => step(+e.target.value)}
+        >
+          {steps.map(([name], i) => (
+            <option key={name} value={i}>
+              {i + 1}. {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>{help}</p>
+      {index === 2 && (
+        <p id="robot-summary">
+          {s.scene.robot.name} · {s.scene.robot.length} × {s.scene.robot.width}{" "}
+          m
+        </p>
+      )}
+      {index >= 6 && !s.plan && (
+        <p>Generate a route first to unlock comparison and results.</p>
+      )}
+      <div className="wrap">
+        <button disabled={!index} onClick={() => step(index - 1)}>
+          Back
+        </button>
+        <button
+          onClick={() =>
+            reveal(
+              index >= 6 && !s.plan
+                ? "#generate"
+                : document.querySelector(target)
+                  ? target
+                  : ".coverage",
+            )
+          }
+        >
+          {index >= 6 && !s.plan ? "Show route" : `Show ${title.toLowerCase()}`}
+        </button>
+        <button
+          disabled={index === steps.length - 1}
+          onClick={() => step(index + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </details>
+  );
+}
+
 export default function Studio({ s, send }: { s: State; send: Send }) {
   return <Workspace key={s.run + JSON.stringify(s.scene)} s={s} send={send} />;
 }
@@ -17,6 +159,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
     [undo, history] = useState<Scene[]>([]),
     [placing, place] = useState(false);
   const [preset, choose] = useState("Custom");
+  const [redo, future] = useState<Scene[]>([]);
   const locked =
     !s.driver ||
     s.armed ||
@@ -37,6 +180,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
     } else setVertices([...vertices, p]);
   }
   function edit(p: Partial<Scene>) {
+    future([]);
     history([...undo.slice(-29), scene]);
     update({ ...scene, ...p });
   }
@@ -91,6 +235,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
         <MapView
           s={s}
           scene={scene}
+          selectObject={(i) => reveal(`#object-${i}`)}
           place={
             draw && !locked
               ? plot
@@ -181,6 +326,11 @@ function Workspace({ s, send }: { s: State; send: Send }) {
         </p>
       </section>
       <aside>
+        <Guide
+          s={s}
+          send={send}
+          locked={locked || !!draft || !!draw || !!undo.length}
+        />
         {options && s.mission && (
           <Coverage
             s={s}
@@ -257,7 +407,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
             cancels.
           </p>
         </details>
-        <details>
+        <details id="room">
           <summary>Scenario & start</summary>
           <Units unit={unit} set={setUnit} />
           <fieldset disabled={locked}>
@@ -273,6 +423,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
                     )
                   ) {
                     history([]);
+                    future([]);
                     update(s.scene);
                     send("select", { name: e.target.value });
                   }
@@ -396,7 +547,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
             </button>
           </fieldset>
         </details>
-        <details>
+        <details id="objects">
           <summary>
             Map editor · {scene.shapes.length}{" "}
             {scene.shapes.length === 1 ? "object" : "objects"}
@@ -425,7 +576,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
               </button>
             ))}
             {scene.shapes.map((o, i) => (
-              <details key={i}>
+              <details key={i} id={`object-${i}`}>
                 <summary>
                   {i + 1} · {o.kind} {o.exclusion ? "exclusion" : "obstacle"}
                 </summary>
@@ -469,6 +620,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
           <button
             disabled={locked}
             onClick={() => {
+              future([...redo, scene]);
               update(undo.at(-1)!);
               history(undo.slice(0, -1));
               choose("Custom");
@@ -477,10 +629,32 @@ function Workspace({ s, send }: { s: State; send: Send }) {
             Undo edit
           </button>
         )}
+        {!!redo.length && (
+          <button
+            disabled={locked}
+            onClick={() => {
+              history([...undo, scene]);
+              update(redo.at(-1)!);
+              future(redo.slice(0, -1));
+              choose("Custom");
+            }}
+          >
+            Redo edit
+          </button>
+        )}
         <Maps s={s} send={send} />
         <details>
           <summary>Teach history</summary>
-          <Teach s={s} send={send} />
+          <Teach
+            s={s}
+            send={send}
+            review={() => {
+              if (options) {
+                setDraft({ ...options, recovery: true });
+                reveal(".coverage");
+              }
+            }}
+          />
         </details>
         <details>
           <summary>Simulation diagnostics</summary>

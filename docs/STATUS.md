@@ -2,6 +2,8 @@
 
 ## M2.7
 
+Studio now has a nine-step optional guide, a new 33 m² example, map selection and redo, live mission progress and Teach suggestions. Stricter checks found clipped labels in narrow Studio panels and duplicate event pins. Both fixes are in the current tree. Rejected inputs now return sequence numbers to release pending client slots; a real disposable server restart and 34 successive rejection checks passed. Next: final joint regression with regenerated assets.
+
 Release preparation: verified the M2.6 GHCR manifest and configuration by digest, compared platform, command and revision. Six isolated updater/image tests and twelve unsafe Compose rejections passed. Preflight still requires administrator Docker inspection. Next: local daemon image-ID verification and staging only after separate approval.
 
 Baseline `1e446a5` published successfully by Actions 52039947876. Captured 24 reference screens using isolated servers and two engines. Drive before: 65,513 B JS and 2,519 B CSS gzip. Initial controller and recovery checks: 28 operator/web/gallery checks and a later 7-test mobile run passed. Includes delayed observer STOP, lost telemetry, rotation, lock simulation, per-device controls and launch icons. Next: stricter geometry checks, Studio workflows, release verification and full regression.

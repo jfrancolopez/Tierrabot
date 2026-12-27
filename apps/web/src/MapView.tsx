@@ -13,6 +13,7 @@ const layers = [
   "Exclusions",
   "Grid",
   "Coverage",
+  "Teach",
 ];
 const points = (path: Pose[]) => path.map(([x, y]) => `${x},${y}`).join(" ");
 const transform = ([x, y, a]: Pose) =>
@@ -23,12 +24,14 @@ export default function MapView({
   mini = false,
   children,
   place,
+  selectObject,
 }: {
   s: State;
   scene?: Scene;
   mini?: boolean;
   children?: React.ReactNode;
   place?: (x: number, y: number) => void;
+  selectObject?: (i: number) => void;
 }) {
   const [hidden, setHidden] = useState(["Coverage"]);
   const show = (layer: string) => !hidden.includes(layer);
@@ -72,12 +75,20 @@ export default function MapView({
         <div className="tools">
           <button
             aria-label="Zoom in"
+            disabled={zoom >= 10}
             onClick={() => setZoom(Math.min(10, zoom * 1.35))}
           >
             +
           </button>
-          <button onClick={() => setZoom(Math.max(0.5, zoom / 1.35))}>−</button>
           <button
+            aria-label="Zoom out"
+            disabled={zoom <= 0.5}
+            onClick={() => setZoom(Math.max(0.5, zoom / 1.35))}
+          >
+            −
+          </button>
+          <button
+            title="Fit the whole room and reset pan"
             onClick={() => {
               setZoom(1);
               setPan([0, 0]);
@@ -129,7 +140,29 @@ export default function MapView({
             scale = e.currentTarget.getScreenCTM()!.a;
           setPan([a + (x - e.clientX) / scale, b + (y - e.clientY) / scale]);
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={(e) => {
+          const origin = drag.current;
+          drag.current = null;
+          if (
+            !origin ||
+            place ||
+            mini ||
+            Math.hypot(origin[0] - e.clientX, origin[1] - e.clientY) > 6
+          )
+            return;
+          const { x, y } = worldPoint(e.currentTarget, e.clientX, e.clientY);
+          const i = scene.shapes
+            .map(
+              (o) =>
+                show(o.exclusion ? "Exclusions" : "Obstacles") &&
+                (o.kind === "circle"
+                  ? Math.hypot(o.x - x, o.y + y) <= o.width / 2
+                  : Math.abs(o.x - x) <= o.width / 2 &&
+                    Math.abs(o.y + y) <= o.height / 2),
+            )
+            .lastIndexOf(true);
+          if (i >= 0) selectObject?.(i);
+        }}
         onLostPointerCapture={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
       >
@@ -180,6 +213,42 @@ export default function MapView({
             );
           })}
           {children}
+          {!mini &&
+            show("Teach") &&
+            s.events
+              .filter(
+                (e) =>
+                  e.pose &&
+                  e.scenario === scene.name &&
+                  !["Correction", "Undo"].includes(e.label) &&
+                  !s.events.some(
+                    (x) => x.label === "Undo" && x.target === e.id,
+                  ),
+              )
+              .map((e) => (
+                <g
+                  key={e.id}
+                  transform={`translate(${e.pose![0]},${e.pose![1]}) scale(1,-1)`}
+                >
+                  <title>
+                    {e.label} · {e.note}
+                  </title>
+                  <circle
+                    r={0.105 * k}
+                    fill="#ffce70"
+                    stroke="#121920"
+                    strokeWidth={0.02 * k}
+                  />
+                  <text
+                    fontSize={0.14 * k}
+                    textAnchor="middle"
+                    dy=".35em"
+                    fill="#121920"
+                  >
+                    {s.events.length - s.events.indexOf(e)}
+                  </text>
+                </g>
+              ))}
           {show("Coverage") && !s.plan && (
             <polyline
               points={points(s.actualTrail)}
