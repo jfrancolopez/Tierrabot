@@ -1,5 +1,8 @@
 # Decisions
 
+- M2.6 keeps geometric swath area separate from raster excavation and reports both the work denominator and an optimistic tool-reach envelope. Terrain uses metres and a horizontal datum. A cell can contribute one capped cut per mission pass; overlapping lanes in that pass cannot remove it again. Scenario and mission definitions persist, live terrain never resumes automatically. Placement proposals use the same eroded pivot geometry and require explicit simulation reset. Design comparisons share the scenario seed and remain separate from applied robot profiles.
+- Active or unknown health defers before registry lookup. Full digest, locked idle, stable container identity and verified backup remain mandatory before replacing a running simulation. The disposable CI registry serves locally built layers only on loopback. No registry publication or deployment from local tests.
+
 - M2.5: keep GEOS, via Shapely, in a disposable Python process. Check every edge in a conservatively eroded connected component. Compare exact swath unions and precompute sampled crossings for the real-time simulation. Persist mission definitions only. Require a fresh owner, plan token and explicit confirmation for movement. Teach labels are advisory. No path to hardware.
 - M2.4: the administrator selects a full local main commit and verifies a dry-run archive digest. Install from that archive and record the built image ID. Preflight and syntax checks confer no permission to install. Keep the existing site and all populated data outside first-install scope.
 

@@ -1,5 +1,7 @@
 # Roadmap • gates in order
 
+M2.6: [automated QA and synthetic excavation](m26.md). Remaining gates: hosted digest/update drill, private operator evaluation, real vehicle geometry and independent elevation surveys. Validate actual soil removal, clearance and structural safety separately before considering any powered experiment.
+
 **Current gates:** M2.4 [Debian first install](deployment/02-linux-server.md) awaits administrator review, isolated Docker tests and a restore drill. M2.5 [simulation acceptance](coverage.md) can proceed on the temporary preview independently. Measure iPhone performance over approved private HTTPS separately. Future work includes turn dynamics, fine-grid convergence, reviewed use of corrected observations and physical calibration. All powered gates below remain closed.
 
 1. **M2.2 Debian site validation.** Complete the [administrator install](deployment/02-linux-server.md), verify boot, version, backup and recovery. Check LAN-only listeners, DNS, CA distribution, guest denial, Safari and laptop ownership handoff, background/lock behavior. After explicit push approval observe hosted tests and digest, then rehearse release and rollback with disposable server data before timer enablement.

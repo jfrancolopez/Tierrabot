@@ -1,12 +1,19 @@
 """Exercise the real shell updater against disposable process and SQLite fixtures."""
 
+import hashlib
+import io
 import json
 import os
 import sqlite3
 import subprocess
+import tarfile
 import tempfile
 import unittest
+import urllib.request
+from contextlib import closing
 from pathlib import Path
+
+from deploy.check import registry
 
 SCRIPT = Path(__file__).with_name("update.sh").resolve()
 FAKE = """#!/usr/bin/env python3
@@ -58,7 +65,7 @@ class Update(unittest.TestCase):
         (self.root / "data").mkdir()
         self.db = self.root / "data/simulation.db"
         self.lock = self.root / "data/maintenance"
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             db.execute("create table original(x)")
 
     def check(self, case, code, op="offline"):
@@ -107,6 +114,39 @@ class Update(unittest.TestCase):
         self.check("idle", 1)
         self.assertTrue(self.lock.exists())
 
+    def test_loopback_registry(self):
+        server, register = registry(self.root)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/v2/tierra/"
+        archive = self.root / "fixture.tar"
+        with tarfile.open(archive, "w") as tar:
+            for name, body in [
+                ("manifest.json", b'[{"Config":"config","Layers":["one","two"]}]'),
+                ("config", b"{}"),
+                ("one", b"layer"),
+                ("two", b"\x1f\x8btest"),
+            ]:
+                info = tarfile.TarInfo(name)
+                info.size = len(body)
+                tar.addfile(info, io.BytesIO(body))
+        register(archive, "main")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "manifests/main", timeout=2) as response:
+            raw = response.read()
+            digest = response.headers["Docker-Content-Digest"]
+            self.assertEqual(digest, "sha256:" + hashlib.sha256(raw).hexdigest())
+        with opener.open(url + "manifests/" + digest, timeout=2) as response:
+            self.assertEqual(raw, response.read())
+        manifest = json.loads(raw)
+        for item in [manifest["config"], *manifest["layers"]]:
+            with opener.open(url + "blobs/" + item["digest"], timeout=2) as response:
+                data = response.read()
+                self.assertEqual(
+                    item["digest"], "sha256:" + hashlib.sha256(data).hexdigest()
+                )
+                self.assertEqual(item["size"], len(data))
+
     def test_restore(self):
         self.check("failure", 1)
         self.assertFalse(self.lock.exists())
@@ -114,5 +154,5 @@ class Update(unittest.TestCase):
         self.assertEqual(self.image.read_text(), "b")
         self.check("idle", 0, "rollback")
         self.assertEqual(self.image.read_text(), "a")
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             db.execute("select * from original")

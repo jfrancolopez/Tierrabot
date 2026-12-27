@@ -77,7 +77,9 @@ if [[ ${1:-} != rollback ]]; then
   [[ $target != "$current" ]] || exit 0
   stage=previous-repository-digest
   running_ref=$(docker inspect -f '{{.Config.Image}}' "$cid")
-  previous=$(digest "$running_ref") || previous=$(digest "$current")
+  if ! previous=$(digest "$running_ref") || [[ $(docker image inspect -f '{{.Id}}' "$previous") != "$current" ]]; then
+    previous=$(digest "$current")
+  fi
   [[ $(docker image inspect -f '{{.Id}}' "$previous") == "$current" ]] || exit 1
 fi
 stage=maintenance-acquisition

@@ -1,17 +1,18 @@
 """Isolated real Compose exercise. No access to the checkout's data or .env."""
 
-import json
 import hashlib
 import http.server
+import json
 import os
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import sys
 import tarfile
-import threading
 import tempfile
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -378,7 +379,16 @@ def check(root):
     finally:
         server.shutdown()
         server.server_close()
-        dc("down", "--timeout", "10")
+        original = sys.exception()
+        try:
+            dc("down", "--timeout", "10")
+        except Exception:
+            if original is None:
+                raise
+            print(
+                "Compose cleanup also failed; preserving original error",
+                file=sys.stderr,
+            )
         for tag in ("baseline", "main"):
             subprocess.run(
                 ["docker", "image", "rm", repo + ":" + tag],

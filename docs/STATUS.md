@@ -2,6 +2,8 @@
 
 ## M2.6
 
+Update validation now includes a fifth test exercising registry GETs and validating retrieved digests and sizes, plus two real loopback server tests of lease, pause, manual motion and connected fake-agent maintenance gating. All seven passed without Docker. Cleanup preserves the first failure. Next: hosted Docker run after publication approval.
+
 Both desktop browser journeys completed two missions with synthetic hills and verified CSV download. Eight bench tests passed using PTY and fake agents; a static range triggers an advisory, never a physical fault diagnosis. Twelve observer STOP cycles under planning and execution had zero failed acknowledgements. Next: run the integrated suite after viewport and payload safeguards.
 
 Terrain and placement: 32 tests passed, including 12 corner/profile combinations, eight recorded randomized seeds and a 15-mission soak. Reproduced the supplied benchmark with 0.25 m offset. New geometry calculations run in the bounded worker. Next: browser terrain and design workflows and synthetic fault indicators.
