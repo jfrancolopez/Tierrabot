@@ -1,5 +1,9 @@
 # Progress
 
+## M2.7
+
+Baseline `1e446a5` published successfully by Actions 52039947876. Captured 24 reference screens using isolated servers and two engines. Drive before: 65,513 B JS and 2,519 B CSS gzip. Initial controller and recovery checks: 28 operator/web/gallery checks and a later 7-test mobile run passed. Includes delayed observer STOP, lost telemetry, rotation, lock simulation, per-device controls and launch icons. Next: stricter geometry checks, Studio workflows, release verification and full regression.
+
 ## M2.6
 
 Final native run at `fcd1127`: **123 tests + 9 subtests passed in 137.88 s**. The local HTML report covers the 118 application tests (zero skips, 22 embedded images); five deployment tests are outside `tests/conftest.py`. Verified the renewal probe independently against a temporary server, including 110 renewals, STOP, save and reload. TypeScript/Vite, Ruff imports and undefined symbols, Prettier, diagnostic firmware compilation, production policy checks and archive dry-run passed. See [measurements](m26.md).

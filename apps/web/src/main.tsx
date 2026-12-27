@@ -4,6 +4,7 @@ import { useSession } from "./session";
 import Controls from "./Controls";
 import type { State, Send } from "./types";
 import "./style.css";
+import { useDisplay, usePreference } from "./device";
 
 const Studio = lazy(() => import("./Studio"));
 const Settings = lazy(() => import("./Settings"));
@@ -23,13 +24,16 @@ function initial() {
     : "Studio";
 }
 function Drive({ s, send }: { s: State; send: Send }) {
-  const [map, show] = useState(false);
+  const [view, setView] = usePreference("map", ["off", "on"]);
+  const map = view === "on";
   return (
     <main className="drive">
       <Controls s={s} send={send} />
       <div className="quick">
         <div className="ranges">
-          <span>Battery · unavailable</span>
+          <span className="profile" title={s.scene.robot.name}>
+            {s.scene.robot.name}
+          </span>
           <span>
             {s.pose[0].toFixed(2)}, {s.pose[1].toFixed(2)} m
           </span>
@@ -47,7 +51,10 @@ function Drive({ s, send }: { s: State; send: Send }) {
           >
             Mark home
           </button>
-          <button aria-expanded={map} onClick={() => show(!map)}>
+          <button
+            aria-expanded={map}
+            onClick={() => setView(map ? "off" : "on")}
+          >
             {map ? "Hide map" : "Map"}
           </button>
           {["Bucket full", "Stuck", "Pass complete"].map((label) => (
@@ -70,6 +77,7 @@ function Drive({ s, send }: { s: State; send: Send }) {
   );
 }
 function App() {
+  const wake = useDisplay();
   const [route, change] = useState(initial);
   const {
     state: s,
@@ -107,7 +115,7 @@ function App() {
           TIERRA<span>BOT</span> / {route}
         </div>
         <h1>Operator access</h1>
-        <p>{connecting ? "Connecting…" : "Disconnected · Step 1 of 3"}</p>
+        <p>{connecting ? "Connecting…" : "Disconnected · No live controls"}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -120,7 +128,8 @@ function App() {
             <input
               name="key"
               type="password"
-              autoComplete="current-password"
+              autoComplete="off"
+              disabled={connecting}
               required
             />
           </label>
@@ -130,8 +139,9 @@ function App() {
         </form>
         <output role="status">{notice}</output>
         <p>
-          Connect as an observer. To drive in simulation, take control and then
-          arm.
+          Connect as an observer. Take control and arm separately in simulation.
+          {notice &&
+            " Check Wi-Fi and re-enter your key. Motion never resumes on reconnect."}
         </p>
       </main>
     );
@@ -198,7 +208,7 @@ function App() {
         {!sim || route === "Diagnostics" ? (
           <Bench s={s} />
         ) : route === "Settings" ? (
-          <Settings key={s.run} s={s} send={send} />
+          <Settings key={s.run} s={s} send={send} wake={wake} />
         ) : route === "Studio" ? (
           <Studio s={s} send={send} />
         ) : (

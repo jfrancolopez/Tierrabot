@@ -361,8 +361,8 @@ p,
 }
 .tools button,
 .tools summary {
-  min-width: 43px;
-  min-height: 42px;
+  min-width: 44px;
+  min-height: 44px;
 }
 .tools details {
   position: relative;
@@ -593,4 +593,370 @@ details textarea {
   .mini svg {
     height: 86px;
   }
+}
+/* Controller surfaces */
+:root {
+  --top: env(safe-area-inset-top, 0px);
+  --bar: 58px;
+  --panel: #182229;
+  --muted: #bbcad1;
+  --line: #415461;
+}
+header {
+  top: var(--top);
+  height: var(--bar);
+}
+.link {
+  top: calc(var(--top) + var(--bar));
+  gap: 6px;
+}
+.link output {
+  max-height: 3.2em;
+  overflow: auto;
+}
+html {
+  scroll-padding: calc(108px + var(--top)) 0 calc(92px + var(--bottom));
+}
+header strong {
+  letter-spacing: 0.06em;
+  background: #372e1c;
+  color: #ffd386;
+  padding: 4px 7px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+.world {
+  top: calc(var(--top) + 94px);
+}
+button,
+select,
+summary {
+  border-radius: 5px;
+}
+button {
+  min-width: 44px;
+}
+button:disabled {
+  opacity: 0.62;
+}
+select {
+  min-width: 0;
+}
+label:has(input[type="checkbox"]) {
+  min-height: 44px;
+}
+.login {
+  margin-top: clamp(10px, 12dvh, 150px);
+  border-radius: 4px;
+}
+.login output:not(:empty) {
+  display: block;
+  text-align: left;
+  padding: 8px 0;
+}
+.console {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.console[data-armed="true"] {
+  border-color: var(--mint);
+}
+.console .hint {
+  color: var(--muted);
+}
+.console[data-fault="true"] {
+  border-color: #ff786c;
+}
+.console[data-fault="true"] .hint,
+[role="alert"] {
+  color: #ff998e;
+}
+.speeds {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 5px 0;
+}
+.speeds label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.speeds select {
+  font-size: 14px;
+  padding: 5px;
+}
+.profile {
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mint);
+  font-weight: 650;
+}
+.quick .ranges {
+  padding: 8px 2px;
+}
+.actions button:nth-child(4),
+.actions button:nth-child(5) {
+  color: var(--amber);
+  border-color: #866535;
+}
+.drive .pad {
+  margin: 4px 0 2px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.drive .pad .switch {
+  border: 1px solid var(--line);
+  color: var(--muted);
+  right: auto;
+  left: 0;
+}
+.drive .pad button:not(.switch) {
+  font-size: 34px;
+}
+.pad .stick {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: #203e3d;
+  border: 2px solid var(--mint);
+}
+.stick span {
+  background: #0d171c;
+  border: 2px solid var(--mint);
+  border-radius: 100%;
+  pointer-events: none;
+}
+.drive .pad .stick {
+  justify-self: end;
+  margin-right: 5%;
+}
+[data-hand="left"] .drive .pad .stick {
+  justify-self: start;
+  margin: 0 0 0 5%;
+}
+[data-hand="left"] .drive .pad .switch {
+  left: auto;
+  right: 0;
+}
+.drive .console .wrap button.primary {
+  flex: 1.35;
+}
+.drive .console .wrap button {
+  font-size: 14px;
+}
+.drive .ranges {
+  font-size: 13px;
+}
+.drive .console .ranges span:last-child {
+  color: var(--mint);
+}
+.drive .pad button:enabled:active {
+  background: var(--mint);
+  color: #0c141a;
+}
+.drive .console {
+  display: flex;
+  flex-direction: column;
+}
+.drive .pad {
+  order: 2;
+}
+.drive .actions button {
+  min-width: 0;
+}
+@media (max-width: 550px) {
+  :root {
+    --bar: 48px;
+  }
+  header strong {
+    font-size: 11px;
+    padding: 4px;
+  }
+  header select {
+    width: 101px;
+    font-size: 13px;
+  }
+  .console h2 {
+    font-size: 15px;
+  }
+  .drive .console {
+    padding: 10px;
+  }
+  .drive .hint {
+    margin-bottom: 8px;
+  }
+  .drive .ranges {
+    padding: 5px 0;
+  }
+  .drive .pad button:not(.switch) {
+    min-height: clamp(54px, 10dvh, 95px);
+  }
+  .drive .pad button.stick {
+    min-height: 132px;
+    height: 132px;
+    width: 132px;
+  }
+  .drive .console label {
+    margin: 0;
+  }
+  .drive .pad {
+    gap: 6px;
+  }
+  .drive .quick {
+    margin-top: 4px;
+  }
+  .drive .console .wrap button {
+    font-size: 13px;
+  }
+  .drive .actions button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 740px) and (orientation: portrait) {
+  .drive .console {
+    padding: 6px 8px;
+  }
+  .drive .console .hint {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  .drive .pad button:not(.switch) {
+    min-height: 49px;
+  }
+  .drive .pad button.stick {
+    height: 104px;
+    width: 104px;
+  }
+  .drive .ranges {
+    padding: 3px 0;
+  }
+  .drive .speeds {
+    margin: 0;
+  }
+  .drive .quick {
+    margin: 0;
+  }
+  .drive .pad {
+    margin: 0;
+  }
+  .stop {
+    height: 54px;
+  }
+  body:has(.drive) {
+    padding-bottom: calc(64px + var(--bottom));
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  :root {
+    --bar: 44px;
+  }
+  .drive {
+    grid-template-columns: minmax(260px, 1fr) minmax(310px, 1.12fr);
+  }
+  .drive .console {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 5px 8px;
+  }
+  .drive .quick {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .drive .speeds {
+    margin: 0;
+  }
+  .drive .pad {
+    margin: 0;
+  }
+  .drive .pad button:not(.switch) {
+    font-size: 28px;
+  }
+  .drive .console label input {
+    min-height: 44px;
+  }
+  .drive .console .ranges {
+    padding: 2px 0;
+  }
+  .drive .actions button {
+    font-size: 13px;
+  }
+  body:has(.drive) .stop {
+    right: auto;
+    left: var(--left);
+    width: 39%;
+  }
+  [data-hand="left"] .drive {
+    grid-template-columns: minmax(310px, 1.12fr) minmax(260px, 1fr);
+  }
+  [data-hand="left"] .drive .console {
+    grid-column: 1;
+  }
+  [data-hand="left"] .drive .quick {
+    grid-column: 2;
+  }
+  [data-hand="left"] body:has(.drive) .stop {
+    right: var(--right);
+    left: auto;
+  }
+  .drive .mini {
+    max-height: 80px;
+    overflow: hidden;
+  }
+  .drive .mini svg {
+    height: 78px;
+  }
+}
+[data-contrast="high"] {
+  --bg: #000;
+  --panel: #080b0d;
+  --line: #a7bbc4;
+  --mint: #69ffdc;
+  --amber: #ffdc63;
+  --muted: #fff;
+  color: #fff;
+}
+[data-contrast="high"] :is(button, input, summary, select, textarea) {
+  border-width: 2px;
+  border-color: currentColor;
+}
+[data-contrast="high"] button:disabled {
+  opacity: 0.75;
+  border-style: dashed;
+}
+[data-contrast="high"] .stop {
+  background: #b00000;
+}
+[data-contrast="high"] .console .hint {
+  font-weight: 700;
+}
+@media (orientation: portrait) and (min-height: 750px) and (max-width: 550px) {
+  .drive .console {
+    padding: 14px 12px;
+  }
+  .drive .actions button {
+    min-height: clamp(48px, 7dvh, 65px);
+    font-size: 14px;
+  }
+  .drive .quick .ranges {
+    padding: 12px 0;
+  }
+  .drive .pad button:not(.switch, .stick) {
+    min-height: clamp(80px, 11dvh, 108px);
+  }
+  .drive .pad {
+    margin: 12px 0 0;
+  }
+}
+.drive .pad button:not(.switch, .stick) {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.studio p,
+.settings p,
+.console h2 {
+  overflow-wrap: anywhere;
 }

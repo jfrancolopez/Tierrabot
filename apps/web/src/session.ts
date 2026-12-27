@@ -35,26 +35,49 @@ export function useSession(studio: boolean) {
     const url = new URL("/ws?compact=1", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(url);
+    const opened = performance.now();
     let previousTelemetry = "";
     link.current = socket;
     received.current = performance.now();
     socket.onopen = () => {
+      if (socket !== link.current) return;
       socket.send(JSON.stringify({ v: 1, type: "hello", key }));
       key = "";
     };
     socket.onclose = () => {
       if (socket === link.current) {
         disconnect();
-        tell("Disconnected · check key and connection");
+        tell("Session ended · reconnect with your key");
       }
     };
     socket.onmessage = (e) => {
       if (socket !== link.current) return;
-      const msg = JSON.parse(e.data);
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        disconnect();
+        tell("Invalid server response");
+        return;
+      }
+      if (
+        !msg ||
+        msg.v !== 1 ||
+        (msg.type === "telemetry" &&
+          latest.current &&
+          (latest.current.epoch !== msg.epoch ||
+            latest.current.version !== msg.version ||
+            latest.current.mode !== msg.mode))
+      ) {
+        disconnect();
+        tell("Server changed · reload before connecting");
+        return;
+      }
       if (msg.type === "telemetry") {
         busy(false);
         received.current = performance.now();
         const prev = latest.current;
+        if (!prev) rtt(Math.round(performance.now() - opened));
         const s: State = { ...prev, ...msg };
         if (s.mode === "simulation") {
           const same = prev?.run === s.run;
@@ -63,7 +86,11 @@ export function useSession(studio: boolean) {
         }
         latest.current = s;
         // Keep tickets current without repainting idle controls at every heartbeat.
-        const identity = JSON.stringify({ ...msg, ticket: undefined });
+        const identity = JSON.stringify({
+          ...msg,
+          ticket: undefined,
+          sampled: undefined,
+        });
         if (identity !== previousTelemetry) set(s);
         previousTelemetry = identity;
         if (socket.readyState === 1 && socket.bufferedAmount < 8192)
@@ -97,13 +124,35 @@ export function useSession(studio: boolean) {
     const w = link.current,
       s = latest.current;
     if (!s || w?.readyState !== 1) return;
-    if (w.bufferedAmount > 8192 || performance.now() - received.current > 650) {
+    if (
+      op !== "stop" &&
+      (w.bufferedAmount > 8192 ||
+        pending.current.size >= 32 ||
+        performance.now() - received.current > 650)
+    ) {
       disconnect();
       tell("Connection stale · reconnect");
       return;
     }
-    if (pending.current.size >= 32)
-      pending.current.delete(pending.current.keys().next().value!);
+    // Reserve a single emergency command even when the normal window is full.
+    if (
+      op === "stop" &&
+      (w.bufferedAmount > 8192 || pending.current.size >= 32)
+    ) {
+      if (!Array.from(pending.current.values()).some((e) => e.op === "stop"))
+        w.send(
+          JSON.stringify({
+            v: 1,
+            op,
+            epoch: s.epoch,
+            ticket: s.ticket,
+            seq: ++seq.current,
+          }),
+        );
+      disconnect();
+      tell("Link overloaded · STOP unconfirmed");
+      return;
+    }
     const id = ++seq.current;
     pending.current.set(id, { at: performance.now(), op });
     const body = JSON.stringify({
@@ -122,6 +171,18 @@ export function useSession(studio: boolean) {
     w.send(body);
   }, []);
   useEffect(() => {
+    function hide() {
+      if (!link.current) return;
+      if (latest.current?.driver) send("stop");
+      disconnect();
+      tell("Session closed · reconnect as observer");
+    }
+    function visibility() {
+      if (document.hidden) hide();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("offline", hide);
     const timer = setInterval(() => {
       if (
         link.current &&
@@ -133,6 +194,9 @@ export function useSession(studio: boolean) {
     }, 100);
     return () => {
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("offline", hide);
       link.current?.close();
     };
   }, []);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { State, Send } from "./types";
+import { usePreference } from "./device";
 const dirs: Record<string, string> = {
   arrowup: "forward",
   w: "forward",
@@ -13,8 +14,12 @@ const dirs: Record<string, string> = {
 export default function Drive({ s, send }: { s: State; send: Send }) {
   const [hold, setHold] = useState(true),
     [ms, setMs] = useState(200),
-    [cap, setCap] = useState(35),
-    [joystick, setJoystick] = useState(false);
+    [cap, setCap] = useState(35);
+  const [input, setInput] = usePreference("input", ["Pad", "Stick"]);
+  const joystick = input === "Stick";
+  const [dead] = usePreference("dead", ["25%", "15%", "35%", "45%"]);
+  const [gain] = usePreference("gain", ["Normal", "Gentle", "Quick"]);
+  const stick = useRef<number | null>(null);
   const active = useRef<{ key: string; dir: string } | null>(null);
   const keys = useRef(new Set<string>());
   const mission = [
@@ -23,19 +28,20 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     "Planning",
     "Waiting for bucket",
   ].includes(s.phase);
-  const ready = s.driver && s.armed && !mission;
+  const ready = s.driver && s.armed && !mission && !s.paused;
   function cancel(stop = false) {
     active.current = null;
+    stick.current = null;
     if (s.driver || stop) send(stop ? "stop" : "cancel");
   }
-  function press(key: string, dir: string) {
-    if (!ready) return;
+  function press(key: string, dir: string, speed = cap) {
+    if (!ready || document.hidden) return;
     if (active.current) {
       if (active.current.dir !== dir) cancel();
       return;
     }
     active.current = { key, dir };
-    send("motion", { direction: dir, ms, cap, hold });
+    send("motion", { direction: dir, ms, cap: speed, hold });
   }
   function release(key: string) {
     if (active.current?.key === key) {
@@ -44,7 +50,10 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     }
   }
   useEffect(() => {
-    if (!ready) active.current = null;
+    if (!ready) {
+      active.current = null;
+      stick.current = null;
+    }
     if (!hold || !ready) return;
     const timer = setInterval(() => {
       if (active.current && !document.hidden)
@@ -117,7 +126,11 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     };
   });
   return (
-    <section className="console">
+    <section
+      className="console"
+      data-fault={s.fault !== "normal"}
+      data-armed={s.armed}
+    >
       <h2>
         {mission
           ? `Mission · ${s.phase}`
@@ -131,24 +144,25 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
                 : "Control claimed · Disarmed"
               : s.taken
                 ? "Observer · Control in use"
-                : "Observer · Disarmed"}{" "}
+                : "Observer · Ready to claim"}{" "}
         <small>{s.moving || s.result}</small>
       </h2>
       <div className="hint">
-        {s.fault !== "normal" && `Fault: ${s.fault} · `}
-        {mission
-          ? "Studio controls coverage · STOP interrupts"
-          : s.paused
-            ? "Resume simulation to continue"
-            : !s.driver
-              ? s.taken
-                ? "Monitor or press STOP"
-                : "2 / 3   Take control to unlock Arm"
-              : !s.armed
-                ? "3 / 3   Arm to enable movement"
-                : hold
-                  ? "Hold to move · Release to stop"
-                  : "Tap for one precision step"}
+        {s.fault !== "normal"
+          ? `Fault: ${s.fault} · Reset in Studio → Simulator`
+          : mission
+            ? "Studio controls coverage · STOP interrupts"
+            : s.paused
+              ? "Resume simulation to continue"
+              : !s.driver
+                ? s.taken
+                  ? "Monitor or press STOP"
+                  : "Take control to unlock Arm"
+                : !s.armed
+                  ? "Stopped · Arm to enable movement"
+                  : hold
+                    ? "Hold to move · Release to stop"
+                    : "Tap for one precision step"}
       </div>
       <div className="wrap">
         <button
@@ -159,7 +173,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
           {s.driver ? "Release" : "Take control"}
         </button>
         <button
-          className={s.driver && !s.armed ? "primary" : ""}
+          className={s.driver && !s.armed && !mission ? "primary" : ""}
           disabled={!s.driver || mission}
           onClick={() =>
             s.paused ? send("resume") : s.armed ? cancel(true) : send("arm")
@@ -176,20 +190,37 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
           Mode: {hold ? "Hold" : "Step"}
         </button>
       </div>
-      <label>
-        Cap {cap}%{" "}
-        <input
-          type="range"
-          min="5"
-          max="100"
-          step="5"
-          value={cap}
+      <div className="speeds">
+        <label>
+          Cap {cap}%{" "}
+          <input
+            type="range"
+            min="5"
+            max="100"
+            step="5"
+            value={cap}
+            onChange={(e) => {
+              if (s.moving || active.current) cancel();
+              setCap(+e.target.value);
+            }}
+          />
+        </label>
+        <select
+          aria-label="Speed preset"
+          value={[15, 35, 60].includes(cap) ? cap : ""}
           onChange={(e) => {
-            if (s.moving || active.current) cancel();
+            if (active.current || s.moving) cancel();
             setCap(+e.target.value);
           }}
-        />
-      </label>
+        >
+          <option disabled value="">
+            Custom
+          </option>
+          <option value="15">Fine</option>
+          <option value="35">Normal</option>
+          <option value="60">Fast</option>
+        </select>
+      </div>
       {!hold && (
         <label>
           Pulse {ms} ms
@@ -208,7 +239,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
           className="switch"
           onClick={() => {
             if (active.current || s.moving) cancel();
-            setJoystick(!joystick);
+            setInput(joystick ? "Pad" : "Stick");
           }}
         >
           {joystick ? "Pad" : "Stick"}
@@ -219,14 +250,28 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
             className="stick"
             aria-label="Four-way joystick"
             onPointerDown={(e) => {
+              if (
+                !e.isPrimary ||
+                e.button !== 0 ||
+                active.current ||
+                stick.current !== null
+              )
+                return;
+              stick.current = e.pointerId;
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              if (
+                stick.current !== e.pointerId ||
+                !e.currentTarget.hasPointerCapture(e.pointerId)
+              )
+                return;
               const rect = e.currentTarget.getBoundingClientRect(),
                 x = e.clientX - rect.left - rect.width / 2,
                 y = e.clientY - rect.top - rect.height / 2;
-              if (Math.hypot(x, y) < 20) {
+              const radius = (Math.hypot(x, y) * 2) / rect.width,
+                zone = parseInt(dead) / 100;
+              if (radius <= zone) {
                 if (active.current) cancel();
                 return;
               }
@@ -238,14 +283,29 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
                   : y > 0
                     ? "reverse"
                     : "forward";
-              if (!active.current) press("p" + e.pointerId, dir);
+              const fraction = Math.min(
+                1,
+                ((radius - zone) / (1 - zone)) *
+                  (gain === "Quick" ? 1.6 : gain === "Gentle" ? 0.65 : 1),
+              );
+              if (!active.current)
+                press(
+                  "p" + e.pointerId,
+                  dir,
+                  Math.max(5, Math.round(cap * fraction)),
+                );
               else if (active.current.dir !== dir) cancel();
             }}
-            onPointerUp={(e) => release("p" + e.pointerId)}
+            onPointerUp={(e) => {
+              stick.current = null;
+              release("p" + e.pointerId);
+            }}
             onPointerCancel={() => cancel()}
-            onLostPointerCapture={(e) => release("p" + e.pointerId)}
+            onLostPointerCapture={(e) => {
+              if (stick.current === e.pointerId) cancel();
+            }}
           >
-            ✥
+            <span style={{ width: dead, height: dead }} />
           </button>
         ) : (
           ["forward", "left", "reverse", "right"].map((d, i) => (
@@ -254,6 +314,10 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
               disabled={!ready}
               aria-label={d}
               onPointerDown={(e) => {
+                if (!e.isPrimary || e.button !== 0) {
+                  cancel();
+                  return;
+                }
                 e.currentTarget.setPointerCapture(e.pointerId);
                 press("p" + e.pointerId, d);
               }}
@@ -277,9 +341,10 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
       <div className="ranges">
         {s.ranges.map((v, i) => (
           <span key={i}>
-            Front {i ? "R" : "L"} · {v == null ? "No echo" : `${v} cm`}
+            {i ? "R" : "L"} · {v == null ? "No echo" : `${v} cm`}
           </span>
         ))}
+        <span>{s.rangeFresh ? "Sim · fresh" : "Sim · last sample"}</span>
       </div>
     </section>
   );

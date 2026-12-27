@@ -207,6 +207,7 @@ export type State = {
   timeline: { at: number; text: string }[];
   connected: number | null;
   sampled: number;
+  rangeFresh: boolean;
   age: number | null;
   sample: {
     build: string;

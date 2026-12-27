@@ -12,7 +12,41 @@ const measurements: Record<string, string> = {
   voltage_v: "Battery (V)",
   stopping_m: "Stopping distance (m)",
 };
-export default function Settings({ s, send }: { s: State; send: Send }) {
+import { usePreference } from "./device";
+function Preference({
+  name,
+  title,
+  values,
+}: {
+  name: string;
+  title: string;
+  values: string[];
+}) {
+  const [v, set] = usePreference(name, values);
+  return (
+    <label>
+      {title}
+      <select
+        aria-label={title}
+        value={v}
+        onChange={(e) => set(e.target.value)}
+      >
+        {values.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export default function Settings({
+  s,
+  send,
+  wake,
+}: {
+  s: State;
+  send: Send;
+  wake: string;
+}) {
   const [unit, set] = useUnits();
   const [r, change] = useState(s.scene.robot);
   const [pref, prefer] = useState(
@@ -60,6 +94,50 @@ export default function Settings({ s, send }: { s: State; send: Send }) {
           </select>
         </label>
         <Units unit={unit} set={set} />
+        <Preference
+          name="hand"
+          title="Steering hand"
+          values={["Right", "Left"]}
+        />
+        <Preference
+          name="contrast"
+          title="Contrast"
+          values={["Graphite", "Daylight"]}
+        />
+        <Preference
+          name="gain"
+          title="Stick sensitivity"
+          values={["Normal", "Gentle", "Quick"]}
+        />
+        <Preference
+          name="dead"
+          title="Stick dead zone"
+          values={["25%", "15%", "35%", "45%"]}
+        />
+        <p>
+          Drag past the dead zone. Sensitivity sets the initial speed from stick
+          travel, limited by the speed cap. Release and drag again to change
+          speed.
+        </p>
+        <Preference
+          name="screen"
+          title="Screen"
+          values={["System timeout", "Keep awake"]}
+        />
+        <p>
+          {wake} · Screen wake is optional and may end at any time. Locking
+          disconnects the controller when the browser hides the page.
+        </p>
+        <details>
+          <summary>Install on your device</summary>
+          <p>
+            On trusted HTTPS, open /drive in Safari, tap Share → Add to Home
+            Screen, then Add. On a laptop use the browser install option or
+            bookmark /drive. A live connection and access key are required every
+            time.
+          </p>
+          <p>Server version · {s.version}</p>
+        </details>
         <h2>Robot profile · Simulation</h2>
         <p>
           Active: {s.scene.robot.name} / {s.scene.name}. Saving applies to this

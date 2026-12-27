@@ -258,6 +258,8 @@ class Control:
             area=min(s.scene.width * s.scene.height, len(s.covered) * s.cell**2),
             ranges=s.ranges,
             sampled=self.observed,
+            rangeFresh=self.observed is not None
+            and 0 <= time.time() - self.observed < 1,
             status=["ok" if r is not None else "unavailable" for r in s.ranges],
             units="cm",
             result=s.result,

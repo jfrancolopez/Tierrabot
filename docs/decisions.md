@@ -1,5 +1,7 @@
 # Decisions
 
+- M2.7 uses a live-only home-screen launch with local icons and no service worker. Only interface choices persist. Visibility loss closes the session; a fresh connection starts as an observer. Screen wake is a convenience. The four-way stick applies sensitivity once at engagement and never exceeds the selected cap. Changes of direction require a fresh touch. Synthetic range freshness refers to the last simulator sample, independent of connection health.
+
 - M2.6 keeps geometric swath area separate from raster excavation and reports both the work denominator and an optimistic tool-reach envelope. Terrain uses metres and a horizontal datum. A cell can contribute one capped cut per mission pass; overlapping lanes in that pass cannot remove it again. Scenario and mission definitions persist, live terrain never resumes automatically. Placement proposals use the same eroded pivot geometry and require explicit simulation reset. Design comparisons share the scenario seed and remain separate from applied robot profiles.
 - Active or unknown health defers before registry lookup. Full digest, locked idle, stable container identity and verified backup remain mandatory before replacing a running simulation. The disposable CI registry serves locally built layers only on loopback. No registry publication or deployment from local tests.
 
