@@ -2,6 +2,8 @@
 
 ## M2.7
 
+Final native run: **137 passed + 9 subtests in 176.13 s**. Removed an extra desktop margin that caused 8 px of scrolling at 1366 × 768 in Step mode. The ignored `.local/m27/report.html` contains 131 application results and 72 images including 24 M2.6 comparisons. Both engines decoded the entire report offline. Six host updater tests passed separately within the combined total. Vite/TypeScript, diagnostic compilation, production policy validation, Ruff F/I and Prettier passed. The local Docker socket denied both Docker targets; leave those and M2.7 hosted publication open. Next: idle private preview check and device acceptance.
+
 Three consecutive two-engine loss runs passed. Added simulated 47 px top / 34 px bottom portrait and 47 px side / 21 px bottom landscape insets. The portrait Step layout previously put the last 8 px of quick actions behind STOP. Reduced Step pad height and gated the next manual press on cancellation acknowledgement plus fresh telemetry, preserving the server generation check. Twelve focused mobile checks passed in an isolated rebuild. Next: verify final assets and the idle preview.
 
 Early integrated run: one Chromium delayed-link failure. The browser fixture could deliver fresh frames ahead of earlier artificially delayed frames. The fixture now maintains WebSocket ordering; Drive installs the keyboard handlers synchronously with control state. Next: repeat the two-engine loss tests and run the entire suite again.

@@ -23,6 +23,8 @@ Open http://127.0.0.1:8000 and paste the key privately. Take control → Arm →
 
 ## Command index
 
+[M2.7 controller guide and local QA report](docs/m27.md)
+
 [M2.6 QA, synthetic terrain and design comparison](docs/m26.md)
 
 [Coverage in ten steps, measurements and acceptance checklist](docs/coverage.md)
@@ -40,8 +42,9 @@ Dedicated Debian VM: [first installation and SSH access](docs/deployment/02-linu
 |`make sim`|Native loopback simulator; Ctrl-C to stop.|
 |`make bench`|Native Linux PTY → agent → simulated bench dashboard, no hardware.|
 |`make test`|Native tests including browsers. Report any missing WebKit libraries.|
-|`TIERRA_QA=1 REQUIRE_WEBKIT=1 make test`|Native suite and local `.local/m26/report.html` with synthetic screenshots.|
+|`TIERRA_QA=1 REQUIRE_WEBKIT=1 make test`|Native suite and local `.local/m27/report.html` with synthetic screenshots.|
 |`python3 -m unittest deploy.test_update`|Isolated update, deferral, rollback and loopback registry tests.|
+|`python3 deploy/verify_image.py FULL_COMMIT sha256:MANIFEST_DIGEST`|[Inspect an already staged GHCR image](docs/deployment/05-pinned-image.md).|
 |`.venv/bin/python -m tests.soak`|Bounded local simulator STOP and planning measurements.|
 |`make firmware`|PlatformIO 6.2.0 diagnostic Uno compile only.|
 |`make docker-build`|Build the server image only.|

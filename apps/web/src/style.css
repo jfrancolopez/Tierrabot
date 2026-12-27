@@ -277,7 +277,7 @@ p,
 }
 .drive {
   max-width: 540px;
-  margin: 10px auto;
+  margin: 10px auto 0;
 }
 .drive .pad button:not(.switch) {
   min-height: clamp(64px, 10dvh, 106px);
