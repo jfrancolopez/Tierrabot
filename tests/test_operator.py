@@ -36,6 +36,17 @@ def audit(p):
     if(document.documentElement.scrollWidth>innerWidth) problems.push("overflow");
     const hit=(el,r)=>el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     if(sr.bottom>innerHeight+1 || sr.top<0 || !hit(stop,sr)) problems.push("STOP");
+    const buttons=[...document.querySelectorAll('.drive button,.drive select,header button,header select,.stop')];
+    for(const [index,b] of buttons.entries()){
+      const r=b.getBoundingClientRect();
+      if(!r.width||!r.height) continue;
+      if(r.width<44||r.height<44||r.left<0||r.right>innerWidth+1||r.bottom>innerHeight+1||!hit(b,r))
+        problems.push("unreachable "+(b.ariaLabel||b.innerText.slice(0,20)));
+      if(buttons.slice(0,index).some(el=>{
+        const a=el.getBoundingClientRect();
+        return Math.min(a.right,r.right)-Math.max(a.left,r.left)>1&&Math.min(a.bottom,r.bottom)-Math.max(a.top,r.top)>1;
+      }))problems.push("overlap "+b.innerText.slice(0,20))
+    }
     for (const b of document.querySelectorAll('button, select, summary')){
       let r=b.getBoundingClientRect();
       if(!r.width || !r.height || r.bottom<0 || r.top>innerHeight) continue;
@@ -85,6 +96,7 @@ def test_operator(server, engine, w, h):
             expect(p.locator(".console small")).to_have_text("cancelled")
         press("Mode: Hold")
         expect(btn("left")).to_be_enabled()
+        audit(p)
         if touch:
             press("left")
         else:
@@ -98,6 +110,7 @@ def test_operator(server, engine, w, h):
         p.evaluate("window.link.close()")
         expect(p.get_by_label("Access key")).to_be_visible()
         p.reload()
+        assert p.url.endswith("/studio")
         expect(p.get_by_label("Access key")).to_be_visible()
         assert not errors, errors
         b.close()

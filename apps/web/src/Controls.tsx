@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { State, Send } from "./types";
 import { usePreference } from "./device";
 const dirs: Record<string, string> = {
@@ -49,7 +49,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
       if (hold) cancel();
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) {
       active.current = null;
       stick.current = null;
@@ -61,7 +61,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     }, 50);
     return () => clearInterval(timer);
   }, [hold, ready]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     function lost() {
       keys.current.clear();
       cancel();
@@ -133,7 +133,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     >
       <h2>
         {mission
-          ? `Mission · ${s.phase}`
+          ? `${s.driver ? "Mission" : "Observer"} · ${s.phase}`
           : s.paused
             ? "Paused"
             : s.driver
@@ -143,20 +143,22 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
                   : "Ready · Armed"
                 : "Control claimed · Disarmed"
               : s.taken
-                ? "Observer · Control in use"
+                ? s.armed
+                  ? "Observer · Armed"
+                  : "Observer · Control in use"
                 : "Observer · Ready to claim"}{" "}
         <small>{s.moving || s.result}</small>
       </h2>
       <div className="hint">
         {s.fault !== "normal"
-          ? `Fault: ${s.fault} · Reset in Studio → Simulator`
+          ? `Fault: ${s.fault} · Select normal in Studio → Simulator`
           : mission
             ? "Studio controls coverage · STOP interrupts"
             : s.paused
               ? "Resume simulation to continue"
               : !s.driver
                 ? s.taken
-                  ? "Monitor or press STOP"
+                  ? "Control in use · Monitor or press STOP"
                   : "Take control to unlock Arm"
                 : !s.armed
                   ? "Stopped · Arm to enable movement"

@@ -857,8 +857,15 @@ async def browser(ws: WebSocket):
             raw = await asyncio.wait_for(ws.receive_text(), 3)
             if len(raw) > 32768:
                 break
+            reply_seq = None
             try:
                 msg = json.loads(raw)
+                if (
+                    isinstance(msg, dict)
+                    and type(msg.get("seq")) is int
+                    and 0 < msg["seq"] <= 2**53 - 1
+                ):
+                    reply_seq = msg["seq"]
                 if (
                     isinstance(msg, dict)
                     and msg.get("type") == "heartbeat"
@@ -897,7 +904,9 @@ async def browser(ws: WebSocket):
                 ):
                     error = exc.errors(include_input=False)[0]
                     message = f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
-                await ws.send_json(dict(v=1, type="fault", result=message))
+                await ws.send_json(
+                    dict(v=1, type="fault", seq=reply_seq, result=message)
+                )
             except (
                 ValueError,
                 TypeError,
@@ -905,7 +914,12 @@ async def browser(ws: WebSocket):
                 RecursionError,
             ):
                 await ws.send_json(
-                    dict(v=1, type="fault", result="Rejected or write failed")
+                    dict(
+                        v=1,
+                        type="fault",
+                        seq=reply_seq,
+                        result="Rejected or write failed",
+                    )
                 )
     except (WebSocketDisconnect, TimeoutError):
         pass

@@ -2,6 +2,8 @@
 
 ## M2.7
 
+Early integrated run: one Chromium delayed-link failure. The browser fixture could deliver fresh frames ahead of earlier artificially delayed frames. The fixture now maintains WebSocket ordering; Drive installs the keyboard handlers synchronously with control state. Next: repeat the two-engine loss tests and run the entire suite again.
+
 Studio now has a nine-step optional guide, a new 33 m² example, map selection and redo, live mission progress and Teach suggestions. Stricter checks found clipped labels in narrow Studio panels and duplicate event pins. Both fixes are in the current tree. Rejected inputs now return sequence numbers to release pending client slots; a real disposable server restart and 34 successive rejection checks passed. Next: final joint regression with regenerated assets.
 
 Release preparation: verified the M2.6 GHCR manifest and configuration by digest, compared platform, command and revision. Six isolated updater/image tests and twelve unsafe Compose rejections passed. Preflight still requires administrator Docker inspection. Next: local daemon image-ID verification and staging only after separate approval.

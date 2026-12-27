@@ -112,7 +112,16 @@ export function useSession(studio: boolean) {
             msg.result === "Stopped"
               ? "STOP acknowledged"
               : msg.result === "OK"
-                ? `${entry.op} · OK`
+                ? ((
+                    {
+                      take: "Control claimed",
+                      release: "Control released",
+                      arm: "Armed",
+                      cancel: "Stopped",
+                      mark: "Marker added",
+                      motion: "Motion accepted",
+                    } as Record<string, string>
+                  )[entry.op] ?? `${entry.op} · OK`)
                 : msg.result,
           );
         } else if (entry?.op !== "renew" && msg.result !== "OK")
