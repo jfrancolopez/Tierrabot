@@ -2,6 +2,8 @@
 
 ## M2.7
 
+Three consecutive two-engine loss runs passed. Added simulated 47 px top / 34 px bottom portrait and 47 px side / 21 px bottom landscape insets. The portrait Step layout previously put the last 8 px of quick actions behind STOP. Reduced Step pad height and gated the next manual press on cancellation acknowledgement plus fresh telemetry, preserving the server generation check. Twelve focused mobile checks passed in an isolated rebuild. Next: verify final assets and the idle preview.
+
 Early integrated run: one Chromium delayed-link failure. The browser fixture could deliver fresh frames ahead of earlier artificially delayed frames. The fixture now maintains WebSocket ordering; Drive installs the keyboard handlers synchronously with control state. Next: repeat the two-engine loss tests and run the entire suite again.
 
 Studio now has a nine-step optional guide, a new 33 m² example, map selection and redo, live mission progress and Teach suggestions. Stricter checks found clipped labels in narrow Studio panels and duplicate event pins. Both fixes are in the current tree. Rejected inputs now return sequence numbers to release pending client slots; a real disposable server restart and 34 successive rejection checks passed. Next: final joint regression with regenerated assets.

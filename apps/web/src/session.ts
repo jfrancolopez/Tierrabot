@@ -19,11 +19,13 @@ export function useSession(studio: boolean) {
     received = useRef(0),
     seq = useRef(0);
   const pending = useRef(new Map<number, { op: string; at: number }>());
+  const [cancelling, settle] = useState(false);
   function disconnect() {
     link.current?.close();
     link.current = null;
     latest.current = null;
     pending.current.clear();
+    settle(false);
     set(null);
     rtt(null);
     busy(false);
@@ -74,6 +76,12 @@ export function useSession(studio: boolean) {
         return;
       }
       if (msg.type === "telemetry") {
+        // Cancel invalidates all prior motion tickets. Require an acknowledged
+        // cancel followed by fresh telemetry before accepting a new press.
+        if (
+          !Array.from(pending.current.values()).some((e) => e.op === "cancel")
+        )
+          settle(false);
         busy(false);
         received.current = performance.now();
         const prev = latest.current;
@@ -133,6 +141,11 @@ export function useSession(studio: boolean) {
     const w = link.current,
       s = latest.current;
     if (!s || w?.readyState !== 1) return;
+    if (op === "cancel") {
+      if (Array.from(pending.current.values()).some((e) => e.op === "cancel"))
+        return;
+      settle(true);
+    }
     if (
       op !== "stop" &&
       (w.bufferedAmount > 8192 ||
@@ -209,5 +222,13 @@ export function useSession(studio: boolean) {
       link.current?.close();
     };
   }, []);
-  return { state, connect, connecting, notice, latency, send, disconnect };
+  return {
+    state: state && cancelling ? { ...state, cancelling } : state,
+    connect,
+    connecting,
+    notice,
+    latency,
+    send,
+    disconnect,
+  };
 }

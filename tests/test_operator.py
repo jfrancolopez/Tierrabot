@@ -84,11 +84,16 @@ def test_operator(server, engine, w, h):
         press("Take control")
         press("Arm")
         expect(btn("forward")).to_be_enabled()
+        if w == 844:
+            p.add_style_tag(content=":root{--left:47px;--right:47px;--bottom:21px}")
+        elif w in (390, 430):
+            p.add_style_tag(content=":root{--top:47px;--bottom:34px}")
         audit(p)
         assert p.evaluate("window.scrollY===0")
         capture(p, f"{engine}-{w}x{h}-drive")
         if touch:
             btn("forward").tap()
+            expect(p.locator(".console small")).to_have_text("cancelled")
         else:
             p.keyboard.down("w")
             expect(p.locator(".console small")).to_have_text("forward")
@@ -97,6 +102,7 @@ def test_operator(server, engine, w, h):
         press("Mode: Hold")
         expect(btn("left")).to_be_enabled()
         audit(p)
+        assert p.evaluate("document.documentElement.scrollHeight<=innerHeight+1")
         if touch:
             press("left")
         else:

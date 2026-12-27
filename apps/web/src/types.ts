@@ -162,6 +162,7 @@ export type Entry = {
   clearance: number | null;
 };
 export type State = {
+  cancelling?: boolean;
   analysis?: {
     id: string;
     error?: string;

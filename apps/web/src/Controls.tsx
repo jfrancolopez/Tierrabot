@@ -28,7 +28,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
     "Planning",
     "Waiting for bucket",
   ].includes(s.phase);
-  const ready = s.driver && s.armed && !mission && !s.paused;
+  const ready = s.driver && s.armed && !mission && !s.paused && !s.cancelling;
   function cancel(stop = false) {
     active.current = null;
     stick.current = null;
@@ -130,6 +130,7 @@ export default function Drive({ s, send }: { s: State; send: Send }) {
       className="console"
       data-fault={s.fault !== "normal"}
       data-armed={s.armed}
+      data-step={!hold}
     >
       <h2>
         {mission

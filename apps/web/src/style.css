@@ -968,3 +968,24 @@ label:has(input[type="checkbox"]) {
 .console h2 {
   overflow-wrap: anywhere;
 }
+/* Leave room for the pulse slider without moving quick actions behind STOP. */
+@media (orientation: portrait) and (max-width: 550px) and (min-height: 741px) {
+  .drive [data-step="true"] .pad button:not(.switch, .stick) {
+    min-height: clamp(54px, calc(11dvh - 24px), 90px);
+  }
+  .drive [data-step="true"] .pad {
+    margin-top: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .drive [data-step="true"] .pad button:not(.switch, .stick) {
+    min-height: 44px;
+  }
+  .drive [data-step="true"] .pad .stick {
+    width: 94px;
+    height: 94px;
+  }
+  .drive .console[data-step="true"] {
+    padding-block: 3px;
+  }
+}
