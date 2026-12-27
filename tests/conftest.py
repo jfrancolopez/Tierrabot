@@ -1,7 +1,6 @@
-import os
 import base64
 import html
-from pathlib import Path
+import os
 import socket
 import ssl
 import subprocess
@@ -9,6 +8,7 @@ import sys
 import time
 import urllib.request
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 

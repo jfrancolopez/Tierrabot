@@ -335,6 +335,9 @@ p,
 .world {
   position: sticky;
   top: 94px;
+  max-height: calc(100dvh - 180px);
+  overflow: auto;
+  scroll-padding-block: 8px;
 }
 .canvas,
 .mini {
@@ -463,12 +466,21 @@ details textarea {
   }
   .world {
     position: static;
+    max-height: none;
+    overflow: visible;
   }
   .tools span {
     font-size: 11px;
   }
   .canvas svg {
     height: 36dvh;
+  }
+}
+@media (max-height: 560px) {
+  .world {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
 @media (max-width: 550px) {

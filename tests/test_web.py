@@ -2,6 +2,7 @@ import os
 
 import pytest
 from playwright.sync_api import Error, expect, sync_playwright
+
 from .conftest import capture
 
 

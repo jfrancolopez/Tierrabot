@@ -131,6 +131,10 @@ async def dashboard(server, key):
             await p.get_by_text("Capture left").tap()
             await expect(p.get_by_text("Δ 0 cm", exact=False)).to_be_visible()
             await p.get_by_text("Clear captures").tap()
+            fixture.behavior = "frozen"
+            await expect(
+                p.get_by_text("Range unchanged", exact=False).first
+            ).to_be_visible(timeout=6500)
             assert await p.evaluate("document.documentElement.scrollWidth<=innerWidth")
             await expect(p.get_by_text("Arm", exact=True)).to_have_count(0)
             fixture.behavior = "fault"
@@ -159,6 +163,35 @@ async def dashboard(server, key):
             await expect(
                 p.locator("dt", has_text="Agent reconnects").locator("+ dd")
             ).to_have_text("1")
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+            await expect(stale).to_be_visible()
+            from websockets.asyncio.client import connect as open_agent
+
+            async with open_agent(url, proxy=None) as fake:
+                await fake.send(json.dumps(dict(type="hello", v=1, key=key)))
+                poll = json.loads(await fake.recv())
+                assert poll["mode"] == "emulation" and poll["read_only"]
+                await fake.send(
+                    json.dumps(
+                        dict(
+                            v=1,
+                            type="telemetry",
+                            ticket=poll["ticket"],
+                            ranges=[-100, 99],
+                        )
+                    )
+                )
+                with pytest.raises(ConnectionClosed):
+                    await fake.recv()
+            await expect(
+                p.get_by_text("Last error · Agent timeout or invalid response")
+            ).to_be_visible()
+            fixture.close()
+            fixture = Fixture()
+            task = asyncio.create_task(run(url, fixture.device, key, True))
+            await expect(live).to_be_visible()
             await browser.close()
     finally:
         task.cancel()

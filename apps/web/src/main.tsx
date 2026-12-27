@@ -79,7 +79,7 @@ function App() {
     latency,
     send,
     disconnect,
-  } = useSession(route === "Studio");
+  } = useSession(route === "Studio" || route === "Settings");
   const sim = s?.mode === "simulation";
   useEffect(() => {
     const back = () => {
@@ -179,7 +179,7 @@ function App() {
           ● Connected {latency !== null && `· ${latency} ms`}
         </span>
         <output role="status">
-          {notice === "Planning" ? s.phase : notice}
+          {notice === "Planning" || notice === "Analyzing" ? s.phase : notice}
         </output>
       </div>
       {sim && ["Settings", "Diagnostics"].includes(route) && (

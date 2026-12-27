@@ -2,6 +2,7 @@
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
+
 from .conftest import capture
 from .test_web import login
 
@@ -73,6 +74,7 @@ def test_operator(server, engine, w, h):
         press("Arm")
         expect(btn("forward")).to_be_enabled()
         audit(p)
+        assert p.evaluate("window.scrollY===0")
         capture(p, f"{engine}-{w}x{h}-drive")
         if touch:
             btn("forward").tap()
@@ -117,4 +119,89 @@ def test_transfer(server, engine):
         b.reload()
         expect(a.get_by_text("Take control", exact=True)).to_be_enabled()
         expect(a.get_by_text("Arm", exact=True)).to_be_disabled()
+        browser.close()
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_excavation_journey(server, engine):
+    with sync_playwright() as pw:
+        browser = getattr(pw, engine).launch()
+        p = browser.new_page(viewport={"width": 1366, "height": 900})
+        errors = monitor(p)
+        p.on("dialog", lambda d: d.accept())
+        login(p, (server[0] + "/studio", server[1]))
+
+        def click(name):
+            p.get_by_text(name, exact=True).click()
+
+        click("Take control")
+        p.get_by_label("Interface").select_option("Settings")
+        p.get_by_label("Chassis length").fill("0.6")
+        p.get_by_label("Chassis width").fill("0.5")
+        p.get_by_label("Conveyor width").fill("0.45")
+        p.get_by_label("Profile name").fill("QA chassis")
+        click("Automatic start placement")
+        click("Find nearest valid start")
+        click("Apply automatic start & restart")
+        expect(p.get_by_text("Active: QA chassis", exact=False)).to_be_visible()
+        p.get_by_label("Interface").select_option("Studio")
+        p.locator("summary", has_text="Map editor").click()
+        click("Add rectangle")
+        click("2 · rectangle obstacle")
+        p.get_by_label("Exclusion zone").last.check()
+        click("Save scenario & restart")
+        expect(p.locator(".world h2")).not_to_contain_text("Draft")
+        expect(p.get_by_text("Map editor · 2", exact=False)).to_be_visible()
+        p.locator(".coverage summary").first.click()
+        click("Design Comparison")
+        click("Compare designs")
+        click("Turns")
+        expect(p.locator(".comparison tbody tr")).to_have_count(3)
+        capture(p, engine + "-designs")
+        with p.expect_download() as download:
+            click("Export CSV")
+        assert "Compact" in download.value.path().read_text()
+        p.locator("summary", has_text="Map editor").click()
+        click("2 · rectangle exclusion")
+        p.get_by_text("Delete object").last.click()
+        click("1 · rectangle obstacle")
+        click("Delete object")
+        click("Scenario & start")
+        p.get_by_label("Room width").fill("1.4")
+        p.get_by_label("Room length").fill("1.4")
+        p.get_by_label("Scenario name").fill("QA cell")
+        click("Save as starting position")
+        expect(p.locator(".world h2")).not_to_contain_text("Draft")
+        expect(p.locator(".world h2")).to_contain_text("QA cell")
+        old = p.locator(".world").element_handle()
+        click("Reset to start")
+        old.wait_for_element_state("hidden")
+        p.get_by_label("Simulation speed").select_option("5")
+        p.locator(".coverage summary").first.click()
+        click("Excavation · synthetic terrain")
+        p.get_by_label("Surface").select_option("hill")
+        p.get_by_label("Excavate on each pass").check()
+        p.get_by_label("Passes (1–10)").fill("2")
+        click("Mission library")
+        click("Save mission")
+        expect(p.get_by_text("Load First pass", exact=True)).to_be_visible()
+        for run in range(2):
+            click("Compare routes")
+            click("Start simulation")
+            click("Confirm motion")
+            expect(p.locator(".coverage summary").first).to_contain_text(
+                "Completed", timeout=18000
+            )
+            p.get_by_label("Terrain layer").select_option("Remaining depth")
+            p.get_by_text("Estimated excavation · synthetic").evaluate(
+                "el=>el.scrollIntoView({block:'center'})"
+            )
+            expect(p.locator(".coverage")).not_to_contain_text("Removed 0.0000")
+            capture(p, engine + "-terrain")
+            if not run:
+                click("Load First pass")
+                expect(p.locator(".coverage summary").first).to_contain_text("Draft")
+                p.get_by_label("Simulation speed").select_option("5")
+                p.locator(".coverage summary").first.click()
+        assert not errors, errors
         browser.close()

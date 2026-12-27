@@ -1,6 +1,14 @@
 export type Pose = [number, number, number];
 export type XY = [number, number];
 export type Options = {
+  terrain: {
+    surface: string;
+    resolution: number;
+    target_depth: number;
+    relief: number;
+    elevations: number[][];
+  };
+  recovery: boolean;
   zone: string;
   boundary: XY[] | null;
   restricted: XY[][];
@@ -46,6 +54,8 @@ export type Route = {
   reposition: number;
 };
 export type Plan = {
+  gain: number;
+  losses: Record<string, number>;
   selected: number;
   routes: Route[];
   segments: [XY, XY, boolean, number][];
@@ -56,6 +66,14 @@ export type Plan = {
   grid: { cell: number; cols: number; base: string };
 };
 export type Progress = {
+  terrain?: {
+    initial: number;
+    removed: number;
+    remaining: number;
+    inaccessible: number;
+    finished: number;
+    scale: number;
+  };
   phase: string;
   token: string;
   error: string;
@@ -144,6 +162,16 @@ export type Entry = {
   clearance: number | null;
 };
 export type State = {
+  analysis?: {
+    id: string;
+    error?: string;
+    start?: Pose;
+    radius?: number;
+    shift?: number;
+    rows?: Record<string, string | number>[];
+  };
+  depth?: string;
+  cut?: string;
   phase: string;
   mission?: Progress;
   options?: Options;
@@ -165,6 +193,7 @@ export type State = {
   area: number;
   actualTrail: Pose[];
   invalidFrames: number;
+  unchanged?: boolean[];
   lastError: string | null;
   uptime: number | null;
   v: number;

@@ -3,29 +3,108 @@ import type { Options, Send, State, XY, Plan } from "./types";
 import { degrees, radians, units, type Unit } from "./units";
 import { Num } from "./Fields";
 import "./coverage.css";
+import Design from "./Design";
+import Placement from "./Placement";
+function Matrix({
+  values,
+  apply,
+}: {
+  values: number[][];
+  apply: (v: number[][]) => void;
+}) {
+  const [text, edit] = useState(JSON.stringify(values));
+  function load(raw: string) {
+    try {
+      const rows = JSON.parse(raw);
+      if (
+        raw.length > 16000 ||
+        !Array.isArray(rows) ||
+        !rows.length ||
+        rows.length > 64 ||
+        rows.some(
+          (r) =>
+            !Array.isArray(r) ||
+            !r.length ||
+            r.length > 64 ||
+            r.length !== rows[0].length ||
+            r.some((v) => !Number.isFinite(v) || Math.abs(v) > 2),
+        )
+      )
+        throw Error();
+      edit(raw);
+      apply(rows);
+    } catch {
+      alert(
+        "Enter a rectangular JSON matrix in metres (±2 m), up to 64 × 64 and 16 KB.",
+      );
+    }
+  }
+  return (
+    <>
+      <label>
+        Elevation matrix · bottom row first
+        <textarea value={text} onChange={(e) => edit(e.target.value)} />
+      </label>
+      <button onClick={() => load(text)}>Apply matrix</button>
+      <label>
+        Import synthetic JSON
+        <input
+          type="file"
+          accept=".json"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) load(f.size <= 16000 ? await f.text() : "");
+          }}
+        />
+      </label>
+    </>
+  );
+}
 
 const colours: Record<string, string> = {
+  u: "#ffbf75",
+  f: "#60ffd5",
   "1": "#30d89e",
   "2": "#4794fc",
   m: "#ffa832",
   x: "#9ba4ad",
   r: "#e55455",
 };
+for (let i = 0; i < 10; i++)
+  colours["d" + i] = `hsl(${175 + i * 5} 92% ${91 - i * 6}%)`;
 const pts = (points: XY[]) => points.map((p) => p.join(",")).join(" ");
 const Heat = memo(function Heat({
   heat,
   grid,
+  layer,
+  depth,
+  cut,
 }: {
   heat: string;
   grid: Plan["grid"];
+  layer: string;
+  depth?: string;
+  cut?: string;
 }) {
+  function code(i: number) {
+    const c = heat[i];
+    if (layer === "Coverage") return c;
+    if (c === "r") return "r";
+    if (layer === "Remaining depth") return "d" + depth?.[i];
+    if (layer === "Excavated depth") return "d" + cut?.[i];
+    if (layer === "Untouched" && !["1", "2"].includes(c)) return "u";
+    if (layer === "Finished" && depth?.[i] === "0") return "f";
+    if (layer === "Overlap" && c === "2") return c;
+    if (layer === "Unreachable" && c === "x") return c;
+    return ".";
+  }
   const paths: Record<string, string> = {};
   for (let i = 0; i < heat.length;) {
     const x = i % grid.cols,
       y = Math.floor(i / grid.cols),
-      key = heat[i];
+      key = code(i);
     let j = i + 1;
-    while (j < heat.length && j % grid.cols && heat[j] === key) j++;
+    while (j < heat.length && j % grid.cols && code(j) === key) j++;
     if (colours[key])
       paths[key] = (paths[key] || "") + `M${x} ${y}h${j - i}v1H${x}Z`;
     i = j;
@@ -86,12 +165,14 @@ export function Overlay({
   vertices,
   preview,
   dirty,
+  layer,
 }: {
   s: State;
   o: Options;
   vertices: XY[];
   preview: number;
   dirty: boolean;
+  layer: string;
 }) {
   const plan = !dirty && s.plan,
     idx = s.mission?.index ?? 0;
@@ -101,7 +182,13 @@ export function Overlay({
     <>
       {plan && (
         <>
-          <Heat heat={s.heat || plan.grid.base} grid={plan.grid} />
+          <Heat
+            heat={s.heat || plan.grid.base}
+            grid={plan.grid}
+            layer={layer}
+            depth={s.depth}
+            cut={s.cut}
+          />
           <Lines plan={plan} index={idx} />
           <polyline
             points={pts([...(s.executed ?? []), xy])}
@@ -261,6 +348,10 @@ export default function Coverage({
   const dist = (n: number) => (n / factor).toFixed(2) + ` ${unit}`;
   const area = (n: number) => (n / factor ** 2).toFixed(2) + ` ${unit}²`;
   const progress = plan ? (100 * m.covered) / plan.area : 0;
+  const soil = m.terrain;
+  const ground = o.terrain;
+  const terrain = (patch: Partial<Options["terrain"]>) =>
+    update({ terrain: { ...ground, ...patch } });
   function update(p: Partial<Options>) {
     edit({ ...o, ...p });
     animate(-1);
@@ -380,6 +471,52 @@ export default function Coverage({
           </select>
         </label>
         {numeric("passes", "Passes (1–10)")}
+        {toggle("recovery", "Recover missed edges and shifted lanes")}
+        <Placement s={s} send={send} scene={s.scene} options={o} />
+        <details>
+          <summary>Excavation · synthetic terrain</summary>
+          <p>
+            Elevation relative to zero, in metres. No physical survey or
+            structural assessment. Changing terrain or work boundaries resets
+            material history on generation.
+          </p>
+          <label>
+            Surface
+            <select
+              value={ground.surface}
+              onChange={(e) => terrain({ surface: e.target.value })}
+            >
+              {["flat", "slope", "hill", "depression", "uneven", "custom"].map(
+                (x) => (
+                  <option key={x}>{x}</option>
+                ),
+              )}
+            </select>
+          </label>
+          {(["resolution", "target_depth", "relief"] as const).map((k) => (
+            <Num
+              key={k}
+              title={
+                {
+                  resolution: "Cell side (m)",
+                  target_depth: "Target below zero (m)",
+                  relief: "Relief (m)",
+                }[k]
+              }
+              value={ground[k]}
+              set={(v) => terrain({ [k]: v })}
+            />
+          ))}
+          {numeric("depth", "Nominal cut per pass", true)}
+          {toggle("recut", "Excavate on each pass")}
+          {ground.surface === "custom" && (
+            <Matrix
+              values={ground.elevations}
+              apply={(elevations) => terrain({ elevations })}
+            />
+          )}
+        </details>
+        <Design s={s} send={send} o={o} />
         <details>
           <summary>Work zone & station</summary>
           <label>
@@ -510,6 +647,60 @@ export default function Coverage({
       </fieldset>
       {plan && selected && !changed && (
         <>
+          <p>
+            Projected {area(selected.covered)} / {area(plan.area)} work ·{" "}
+            {((100 * selected.covered) / plan.reachable).toFixed(2)}% of{" "}
+            {area(plan.reachable)} potential reach.
+          </p>
+          <details>
+            <summary>Uncovered area estimates</summary>
+            {Object.entries(plan.losses).map(([key, value]) => (
+              <p key={key}>
+                {key}: {area(value)}
+              </p>
+            ))}
+            <p>
+              Missed includes lane and offset gaps within an optimistic reach
+              envelope. Pivot clearance can limit recovery.
+            </p>
+          </details>
+          {plan.gain < plan.area * 0.001 && (
+            <p role="alert">
+              Last pass adds under 0.1% of work area. Stop or change coverage
+              strategy. Excavation may still need repeat cuts.
+            </p>
+          )}
+          {soil && (
+            <details open>
+              <summary>Estimated excavation · synthetic</summary>
+              <div className="numbers">
+                <b>
+                  {(soil.initial
+                    ? (100 * soil.removed) / soil.initial
+                    : 100
+                  ).toFixed(2)}
+                  % by volume
+                </b>
+                <span>
+                  Area {progress.toFixed(1)}% of {area(plan.area)}
+                </span>
+                <span>Initial {soil.initial.toFixed(4)} m³</span>
+                <span>Removed {soil.removed.toFixed(4)} m³</span>
+                <span>Left {soil.remaining.toFixed(4)} m³</span>
+                <span>Outside reach {soil.inaccessible.toFixed(4)} m³</span>
+                <span>Finished {area(soil.finished)}</span>
+                <span>
+                  Working {(m.productive / s.scene.robot.speed).toFixed(1)} s
+                </span>
+                <span>
+                  Loose {(soil.removed * 1000 * o.expansion).toFixed(2)} L
+                </span>
+                <span>
+                  Collected {(m.total / m.capacity).toFixed(2)} loads this run
+                </span>
+              </div>
+            </details>
+          )}
           <p>
             {plan.selected === 0
               ? "Recommended:"

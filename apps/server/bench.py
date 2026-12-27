@@ -47,6 +47,7 @@ class Bench:
         self.serial = "Unknown"
         self.previous = None
         self.had_pair = False
+        self.unchanged = [0, 0]
 
     def log(self, text):
         self.timeline.appendleft(dict(at=time.time(), text=text))
@@ -70,6 +71,7 @@ class Bench:
         return dict(
             connected=now - self.connected if self.connected else None,
             sample=self.sample if live else None,
+            unchanged=[bool(live) and n >= 20 for n in self.unchanged],
             age=age,
             serial=self.serial if self.serial != "Online" or live else "Stale",
             heartbeat=self.heartbeat,
@@ -94,6 +96,7 @@ class Bench:
         self.sessions += 1
         self.log("Agent connected")
         self.previous = None
+        self.unchanged = [0, 0]
         self.latency = None
         try:
             while True:
@@ -128,6 +131,7 @@ class Bench:
                             self.invalid_frames += 1
                     self.serial_state(pair.reason)
                     self.previous = None
+                    self.unchanged = [0, 0]
                 else:
                     self.serial_state("Online")
                     self.had_pair = True
@@ -135,6 +139,13 @@ class Bench:
                     self.received = time.monotonic()
                     for i, side in enumerate(("Left", "Right")):
                         invalid = pair.ranges[i] is None
+                        self.unchanged[i] = (
+                            min(20, self.unchanged[i] + 1)
+                            if self.previous
+                            and not invalid
+                            and pair.ranges[i] == self.previous.ranges[i]
+                            else 0
+                        )
                         if (
                             not self.previous
                             or (self.previous.ranges[i] is None) != invalid

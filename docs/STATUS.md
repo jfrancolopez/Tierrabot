@@ -2,6 +2,8 @@
 
 ## M2.6
 
+Both desktop browser journeys completed two missions with synthetic hills and verified CSV download. Eight bench tests passed using PTY and fake agents; a static range triggers an advisory, never a physical fault diagnosis. Twelve observer STOP cycles under planning and execution had zero failed acknowledgements. Next: run the integrated suite after viewport and payload safeguards.
+
 Terrain and placement: 32 tests passed, including 12 corner/profile combinations, eight recorded randomized seeds and a 15-mission soak. Reproduced the supplied benchmark with 0.25 m offset. New geometry calculations run in the bounded worker. Next: browser terrain and design workflows and synthetic fault indicators.
 
 Operator matrix: both engines at seven requested sizes plus handoff tests passed in a 33-test native subset. Initial desktop step assertions raced the previous hold cancellation; wait for acknowledged cancellation. Use `TIERRA_QA=1` with pytest to write the local, embedded-image HTML report. Next: synthetic terrain, design comparison and repeated mission journeys.

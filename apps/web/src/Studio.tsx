@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { State, Send, Scene, Shape, Pose, Options, XY } from "./types";
 import Coverage, { Overlay } from "./Coverage";
+import Placement from "./Placement";
 import { degrees, radians, display, units } from "./units";
 import { Num, useUnits, Units } from "./Fields";
 import Controls from "./Controls";
@@ -8,7 +9,7 @@ import MapView from "./MapView";
 import { Maps, Teach } from "./Records";
 
 export default function Studio({ s, send }: { s: State; send: Send }) {
-  return <Workspace key={JSON.stringify(s.scene)} s={s} send={send} />;
+  return <Workspace key={s.run + JSON.stringify(s.scene)} s={s} send={send} />;
 }
 function Workspace({ s, send }: { s: State; send: Send }) {
   const [unit, setUnit] = useUnits();
@@ -27,6 +28,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
   const [preview, setPreview] = useState(-1),
     [overlay, show] = useState(true);
   const options = draft ?? s.options;
+  const [layer, layerSet] = useState("Coverage");
   function plot(x: number, y: number) {
     const p: XY = [+x.toFixed(4), +y.toFixed(4)];
     if (draw === "Station" && options) {
@@ -106,6 +108,7 @@ function Workspace({ s, send }: { s: State; send: Send }) {
               o={options}
               vertices={vertices}
               preview={preview}
+              layer={layer}
               dirty={!!draft || !!undo.length}
             />
           )}
@@ -117,15 +120,42 @@ function Workspace({ s, send }: { s: State; send: Send }) {
         )}
         {s.plan && (
           <div className="legend">
+            <label>
+              Terrain layer
+              <select value={layer} onChange={(e) => layerSet(e.target.value)}>
+                {[
+                  "Coverage",
+                  "Remaining depth",
+                  "Excavated depth",
+                  "Untouched",
+                  "Finished",
+                  "Overlap",
+                  "Unreachable",
+                  "Exclusions",
+                ].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            {layer.includes("depth") && (
+              <small>
+                Light to dark · 0–
+                {((s.mission?.terrain?.scale ?? 0) * 100).toFixed(1)} cm
+              </small>
+            )}
             <button onClick={() => show(!overlay)}>
               {overlay ? "Hide" : "Show"} coverage
             </button>
-            <span>Untouched</span>
-            <span>Once</span>
-            <span>Repeat</span>
-            <span>Missed</span>
-            <span>Restricted</span>
-            <span>Unreachable</span>
+            {layer === "Coverage" && (
+              <>
+                <span>Untouched</span>
+                <span>Once</span>
+                <span>Repeat</span>
+                <span>Missed</span>
+                <span>Restricted</span>
+                <span>Unreachable</span>
+              </>
+            )}
           </div>
         )}
         <div className="stats">
@@ -340,6 +370,9 @@ function Workspace({ s, send }: { s: State; send: Send }) {
                 {placing ? "Cancel placement" : "Pick start on map"}
               </button>
               <button className="primary">Save as starting position</button>
+              {options && (
+                <Placement s={s} send={send} scene={scene} options={options} />
+              )}
             </form>
             <button
               onClick={() => {

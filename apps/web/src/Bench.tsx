@@ -150,6 +150,11 @@ export default function Bench({ s }: { s: State }) {
               </b>
               <p>
                 Bumper: {!t ? "Unknown" : t.open[i] ? "FAULT · open" : "closed"}
+                {t && s.unchanged?.[i] && (
+                  <small>
+                    Range unchanged for 20 polls · check target or sensor
+                  </small>
+                )}
               </p>
               <button
                 disabled={!t}

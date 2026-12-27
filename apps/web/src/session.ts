@@ -106,16 +106,20 @@ export function useSession(studio: boolean) {
       pending.current.delete(pending.current.keys().next().value!);
     const id = ++seq.current;
     pending.current.set(id, { at: performance.now(), op });
-    w.send(
-      JSON.stringify({
-        ...fields,
-        v: 1,
-        epoch: s.epoch,
-        ticket: s.ticket,
-        op,
-        seq: id,
-      }),
-    );
+    const body = JSON.stringify({
+      ...fields,
+      v: 1,
+      epoch: s.epoch,
+      ticket: s.ticket,
+      op,
+      seq: id,
+    });
+    if (new TextEncoder().encode(body).length > 32768) {
+      pending.current.delete(id);
+      tell("Document too large · simplify geometry or elevation data");
+      return;
+    }
+    w.send(body);
   }, []);
   useEffect(() => {
     const timer = setInterval(() => {

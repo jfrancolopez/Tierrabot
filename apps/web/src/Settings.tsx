@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { State, Robot, Send } from "./types";
 import { Num, Units, useUnits } from "./Fields";
 import { degrees, radians } from "./units";
+import Placement from "./Placement";
 
 const measurements: Record<string, string> = {
   encoder_ppr: "Encoder pulses / revolution",
@@ -230,6 +231,20 @@ export default function Settings({ s, send }: { s: State; send: Send }) {
               />
             ))}
           </details>
+          {s.options && (
+            <Placement
+              s={s}
+              send={send}
+              scene={{ ...s.scene, robot: r }}
+              options={{
+                ...s.options,
+                width: r.conveyor ?? s.options.width,
+                offset: r.length / 2,
+                gallons: r.bucket_gal,
+              }}
+              profile
+            />
+          )}
           <button className="primary">Save profile & restart</button>
         </fieldset>
       </form>

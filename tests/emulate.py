@@ -16,6 +16,7 @@ class Fixture:
         self.device = os.ttyname(self.slave)
         self.behavior = "ok"
         self.buf = b""
+        self.tick = 0
         self.loop = asyncio.get_running_loop()
         self.loop.add_reader(self.master, self.receive)
 
@@ -30,6 +31,9 @@ class Fixture:
             if self.behavior == "replay":
                 ticket = "deadbeef"
             values = "30,-1,1,0" if self.behavior == "fault" else "30,60,0,0"
+            if self.behavior == "frozen":
+                self.tick += 1
+                values = f"30,{60 + self.tick % 2},0,0"
             reply = frame(f"T1,{ticket},uno-r3-d1,{values}")
             os.write(self.master, b"bad\n" if self.behavior == "bad" else reply)
 
