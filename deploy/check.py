@@ -1,16 +1,98 @@
 """Isolated real Compose exercise. No access to the checkout's data or .env."""
 
 import json
+import hashlib
+import http.server
 import os
 import re
 import secrets
 import shutil
 import socket
 import subprocess
+import tarfile
+import threading
 import tempfile
 import time
 import urllib.request
 from pathlib import Path
+
+
+def registry(root):
+    """Read-only loopback registry for Docker save archives. No remote push."""
+    objects = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_HEAD(self):
+            self.do_GET(False)
+
+        def do_GET(self, body=True):
+            key = self.path.split("?")[0]
+            if key == "/v2/":
+                self.send_response(200)
+                self.end_headers()
+                return
+            if key not in objects:
+                self.send_error(404)
+                return
+            path, meta = objects[key]
+            self.send_response(200)
+            self.send_header("Docker-Content-Digest", meta["digest"])
+            self.send_header("Content-Type", meta["mediaType"])
+            self.send_header("Content-Length", str(meta["size"]))
+            self.end_headers()
+            if body:
+                with path.open("rb") as f:
+                    shutil.copyfileobj(f, self.wfile)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def publish(archive, tag):
+        def blob(stream, kind):
+            dest = root / "object.tmp"
+            with dest.open("wb") as out:
+                shutil.copyfileobj(stream, out)
+            with dest.open("rb") as f:
+                digest = "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
+            path = root / digest
+            dest.replace(path)
+            meta = {"digest": digest, "size": path.stat().st_size, "mediaType": kind}
+            objects["/v2/tierra/blobs/" + digest] = path, meta
+            return meta
+
+        import io
+
+        with tarfile.open(archive) as tar:
+            (item,) = json.load(tar.extractfile("manifest.json"))
+            layers = []
+            for name in item["Layers"]:
+                with tar.extractfile(name) as f:
+                    magic = f.read(2)
+                    f.seek(0)
+                    layers.append(
+                        blob(
+                            f,
+                            "application/vnd.oci.image.layer.v1.tar"
+                            + ("+gzip" if magic == b"\x1f\x8b" else ""),
+                        )
+                    )
+            config = blob(
+                tar.extractfile(item["Config"]),
+                "application/vnd.oci.image.config.v1+json",
+            )
+            kind = "application/vnd.oci.image.manifest.v1+json"
+            manifest = json.dumps(
+                dict(schemaVersion=2, mediaType=kind, layers=layers, config=config)
+            ).encode()
+            meta = blob(io.BytesIO(manifest), kind)
+            for ref in (tag, meta["digest"]):
+                objects["/v2/tierra/manifests/" + ref] = root / meta["digest"], meta
+        archive.unlink()
+
+    return server, publish
 
 
 def check(root):
@@ -73,6 +155,22 @@ def check(root):
     def dc(*args):
         return cmd("docker", "compose", *args)
 
+    server, publish = registry(root)
+    repo = f"127.0.0.1:{server.server_port}/tierra"
+    env["TIERRA_REPO"] = repo
+
+    def register(tag):
+        archive = root / "server.tar"
+        cmd("docker", "save", "-o", str(archive), name + ":" + tag)
+        publish(archive, tag)
+        cmd("docker", "pull", repo + ":" + tag)
+        # A containerd index and a single-platform manifest can have different
+        # IDs. Check their unpacked layers and runtime configuration here.
+        fmt = "{{json .RootFS.Layers}} {{json .Config}}"
+        assert cmd("docker", "image", "inspect", "-f", fmt, repo + ":" + tag) == cmd(
+            "docker", "image", "inspect", "-f", fmt, name + ":" + tag
+        )
+
     def fetch(path):
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
             url + path, timeout=3
@@ -111,12 +209,13 @@ def check(root):
                     f"{root}/data/operator:/app/data/operator:ro",
                     name + ":baseline",
                     "python",
-                    "-",
+                    "-c",
+                    script.read(),
                     phase,
                 ],
                 cwd=root,
                 env=env,
-                stdin=script,
+                stdin=subprocess.PIPE,
             )
 
     def verify(phase):
@@ -150,6 +249,14 @@ def check(root):
         env.update(TIERRA_IMAGE=name + ":main", VERSION="candidate")
         dc("build", "server")
         env["TIERRA_IMAGE"] = name + ":baseline"
+        # A local build alone cannot stand in for a registry digest.
+        assert "candidate-repository-digest" in cmd(
+            "bash", "deploy/update.sh", "offline", expected=1
+        )
+        register("baseline")
+        register("main")
+        env["TIERRA_IMAGE"] = repo + ":baseline"
+        dc("up", "-d", "--no-build", "--wait")
         active = client("run")
         for _ in range(50):
             if json.loads(fetch("/health"))["moving"]:
@@ -159,6 +266,9 @@ def check(root):
             raise RuntimeError("motion missing")
         usage("Moving")
         cmd("bash", "deploy/update.sh", "offline", expected=75)
+        assert json.loads(fetch("/health"))["moving"]
+        active.stdin.write(b"deferred\n")
+        active.stdin.flush()
         assert active.wait(20) == 0
         health("baseline")
         print("Authentication, controls, active deferral and map save OK", flush=True)
@@ -197,7 +307,8 @@ def check(root):
         )
         env.update(TIERRA_IMAGE=name + ":main", VERSION="incompatible")
         dc("build", "server")
-        env["TIERRA_IMAGE"] = name + ":baseline"
+        register("main")
+        env["TIERRA_IMAGE"] = repo + ":baseline"
         cmd("bash", "deploy/update.sh", "offline", expected=1)
         health("baseline")
         verify("load")
@@ -265,8 +376,15 @@ def check(root):
         finally:
             cmd("docker", "stop", name + "-proxy")
     finally:
+        server.shutdown()
+        server.server_close()
         dc("down", "--timeout", "10")
         for tag in ("baseline", "main"):
+            subprocess.run(
+                ["docker", "image", "rm", repo + ":" + tag],
+                capture_output=True,
+                check=False,
+            )
             subprocess.run(
                 ["docker", "image", "rm", name + ":" + tag],
                 stdout=subprocess.DEVNULL,

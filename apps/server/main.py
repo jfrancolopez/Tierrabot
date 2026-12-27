@@ -703,7 +703,13 @@ bench = Bench()
 async def health():
     locked = updating()
     idle = (
-        not (control.owner or control.armed or control.sim.direction)
+        not (
+            control.owner
+            or control.armed
+            or control.sim.direction
+            or control.flight.occupied
+            or control.configuring
+        )
         if control
         else bench.connected is None
     )

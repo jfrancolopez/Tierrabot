@@ -2,6 +2,7 @@
 
 import json
 import os
+import select
 import sys
 from pathlib import Path
 
@@ -79,10 +80,15 @@ with login(Path("data/operator").read_text().strip()) as ws:
     if phase == "run":
         assert send("arm") == "OK"
         assert send("motion", hold=True) == "OK"
-        for _ in range(110):
+        for tick in range(450):
             read()
             assert state["moving"] == "forward"
             assert send("renew") == "OK"
+            if tick >= 109 and select.select([sys.stdin], [], [], 0)[0]:
+                assert sys.stdin.readline() == "deferred\n"
+                break
+        else:
+            raise AssertionError("Updater did not acknowledge deferral")
         assert send("stop") == "Stopped"
         read()
         assert not state["armed"] and state["pose"][0] > 0.4

@@ -1,5 +1,9 @@
 # Progress
 
+## M2.6
+
+Update gate: four nonprivileged updater tests passed (real Bash/SQLite, simulated process responses). Hosted job metadata confirmed `afe9480`; logs returned 403. A missing repository digest reproduces the early exit. The read-only loopback registry, explicit probe barrier and post-start identity checks await Docker CI. Next: operator matrix and simulation analysis.
+
 ## M2.4 / M2.5
 
 **Current temporary preview:** `164c1b9-preview` in tmux `tierra-m25-routes`, loopback only on port 18000. Verified idle, disarmed, stationary simulation, no clients before replacement, private rollback copy, unchanged keys, SQLite integrity and equality of all previous tables. Authenticated observer checks: Studio planning disabled in Chromium; WebKit Drive loaded without Studio assets. Health remained idle with actuation false. No production install.
