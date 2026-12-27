@@ -2,6 +2,7 @@ import os
 
 import pytest
 from playwright.sync_api import Error, expect, sync_playwright
+from .conftest import capture
 
 
 def login(page, server):
@@ -34,6 +35,8 @@ def test_coverage(server, engine):
         panel.get_by_text("Route comparison").click()
         expect(panel.locator("tbody tr")).to_have_count(16)
         expect(panel.locator(".route-gallery svg")).to_have_count(4)
+        panel.locator(".route-gallery").scroll_into_view_if_needed()
+        capture(p,engine+"-routes")
         click("Choose route 3")
         expect(panel).to_contain_text("Selected #3:")
         panel.get_by_text("Route comparison").click()
@@ -52,6 +55,8 @@ def test_coverage(server, engine):
         click("Resume mission")
         click("Confirm motion")
         click("Bucket full")
+        panel.get_by_text("Confirm bucket emptied").scroll_into_view_if_needed()
+        capture(p,engine+"-bucket")
         click("Confirm bucket emptied")
         click("Resume mission")
         click("Confirm motion")

@@ -2,6 +2,8 @@
 
 ## M2.6
 
+Operator matrix: both engines at seven requested sizes plus handoff tests passed in a 33-test native subset. Initial desktop step assertions raced the previous hold cancellation; wait for acknowledged cancellation. Use `TIERRA_QA=1` with pytest to write the local, embedded-image HTML report. Next: synthetic terrain, design comparison and repeated mission journeys.
+
 Update gate: four nonprivileged updater tests passed (real Bash/SQLite, simulated process responses). Hosted job metadata confirmed `afe9480`; logs returned 403. A missing repository digest reproduces the early exit. The read-only loopback registry, explicit probe barrier and post-start identity checks await Docker CI. Next: operator matrix and simulation analysis.
 
 ## M2.4 / M2.5
