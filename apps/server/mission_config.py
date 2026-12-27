@@ -24,7 +24,36 @@ class Weights(Strict):
     station: Weight = 0.5
 
 
+class Terrain(Strict):
+    surface: Literal["flat", "slope", "hill", "depression", "uneven", "custom"] = "flat"
+    resolution: float = Field(default=0.05, ge=0.01, le=0.2)
+    target_depth: float = Field(default=0.1016, gt=0, le=2)
+    relief: float = Field(default=0.025, ge=0, le=1)
+    elevations: list[list[Annotated[float, Field(ge=-2, le=2)]]] = Field(
+        default=[], max_length=64
+    )
+
+    @model_validator(mode="after")
+    def matrix(self):
+        if self.surface == "custom" and (
+            not self.elevations
+            or not 1 <= len(self.elevations[0]) <= 64
+            or any(len(row) != len(self.elevations[0]) for row in self.elevations)
+        ):
+            raise ValueError("Use a rectangular elevation matrix up to 64 × 64")
+        return self
+
+
+class Design(Strict):
+    name: Name
+    length: float = Field(ge=0.1, le=5)
+    width: float = Field(ge=0.1, le=5)
+    conveyor: float = Field(ge=0.01, le=5)
+
+
 class Options(Strict):
+    terrain: Terrain = Terrain()
+    recovery: bool = False
     zone: Name = "Whole room"
     boundary: Ring | None = None
     restricted: list[Ring] = Field(default=[], max_length=12)

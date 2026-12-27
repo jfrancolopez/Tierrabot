@@ -9,6 +9,7 @@ import sys
 import time
 
 from .mission_config import Definition, Options
+from .terrain import Ground
 
 
 async def worker(request):
@@ -68,6 +69,8 @@ class Mission:
         self.tick = 0.0
         self.skipped = 0
         self.cut_index = None
+        self.ground = None
+        self.analysis = None
 
     @property
     def running(self):
@@ -90,6 +93,35 @@ class Mission:
         self.cuts = cuts
         self.job = asyncio.create_task(self.generate_async(scene, pose, selection))
 
+    def analyze(self, request):
+        old = self.phase
+        self.phase = "Planning"
+
+        async def compute():
+            try:
+                result = await worker(request)
+            except (OSError, TimeoutError, ValueError, MemoryError) as exc:
+                result = {"error": str(exc)[:150] or "Analysis timed out"}
+            if self.phase == "Planning":
+                self.analysis = dict(id=request["id"], **result)
+                self.phase = old
+                self.serial += 1
+
+        self.job = asyncio.create_task(compute())
+
+    def prepare(self):
+        if self.ground is None:
+            self.ground = Ground(self.plan["ground"], self.plan["grid"])
+        self.cells = list(self.plan["grid"]["base"])
+        self.ground.inaccessible = (
+            sum(z for z, c in zip(self.ground.remaining, self.cells) if c == "x")
+            * self.ground.area
+        )
+        for i, n in enumerate(self.ground.history):
+            if n:
+                self.cells[i] = str(n)
+        self.count = sum(c in ("1", "2") for c in self.cells)
+
     async def generate_async(self, scene, pose, selection):
         try:
             result = await worker(
@@ -105,8 +137,7 @@ class Mission:
             if self.phase != "Planning":
                 return
             self.plan = result
-            self.cells = list(result["grid"]["base"])
-            self.count = self.cells.count("1")
+            self.prepare()
             self.phase = "Ready"
         except (OSError, TimeoutError, ValueError, MemoryError) as exc:
             self.error = str(exc)[:200] or "Planning timed out"
@@ -128,13 +159,16 @@ class Mission:
     def public(self):
         if not self.plan:
             return None
-        return {k: v for k, v in self.plan.items() if k not in ("hits", "hauls")}
+        return {
+            k: v for k, v in self.plan.items() if k not in ("hits", "hauls", "ground")
+        }
 
     def stats(self):
         plan = self.plan
         area = self.count * plan["grid"]["cell"] ** 2 if plan else 0.0
         return dict(
             token=self.token,
+            terrain=self.ground.stats() if plan and self.ground else None,
             phase=self.phase,
             error=self.error,
             index=self.index,
@@ -208,6 +242,8 @@ class Mission:
             (op == "execute" and self.phase == "Ready")
             or (op == "mission_resume" and self.phase == "Paused")
         ) and confirmed:
+            if self.ground is None:
+                self.prepare()
             self.phase = "Running"
             self.tick = now
         else:
@@ -217,7 +253,6 @@ class Mission:
     def collect(self, pos):
         """Return the first full crossing, before advancing the simulated pose."""
         hits = self.plan["hits"][self.index]
-        cell = self.plan["grid"]["cell"]
         opt = self.options
         while self.crossing < len(hits) and hits[self.crossing][0] <= pos + 1e-8:
             crossing, i = hits[self.crossing]
@@ -226,8 +261,10 @@ class Mission:
             self.cells[i] = "2" if old else "1"
             self.overlap += int(old)
             self.count += int(not old)
-            if opt.recut or not old:
-                litres = cell * cell * opt.depth * 1000 * opt.efficiency * opt.expansion
+            self.ground.history[i] = 2 if old else 1
+            amount = self.ground.remove(i, (self.token, self.lap), opt)
+            if amount:
+                litres = amount * 1000 * opt.efficiency * opt.expansion
                 self.total += litres
                 self.bucket += litres
                 if self.bucket >= self.capacity:

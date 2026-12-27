@@ -17,8 +17,8 @@ from pydantic import Field, ValidationError
 
 from .bench import Bench
 from .mission import Mission
-from .mission_config import Definition, Options
-from .scenario import Robot, Scenario
+from .mission_config import Definition, Design, Options
+from .scenario import PlacementDraft, Robot, Scenario
 from .sim import Sim
 from .store import Length, Map, Name, Store, Strict
 
@@ -103,6 +103,7 @@ class Command(Strict):
         "speed",
         "plan",
         "choose_route",
+        "analyze",
         "execute",
         "mission_pause",
         "mission_resume",
@@ -153,6 +154,8 @@ class Command(Strict):
     kind: Literal["marker", "boundary", "exclusion", "close", "home"] = "marker"
     fault: Literal["normal", "blocked", "slip"] = "normal"
     scene: Scenario | None = None
+    draft: PlacementDraft | None = None
+    designs: list[Design] = Field(default=[], max_length=5)
     save_profile: bool = False
     scale: float = 1
     options: Options | None = None
@@ -405,6 +408,18 @@ class Control:
             return "Cancelled"
         if self.armed or s.direction or updating():
             return "Disarm and stop before planning"
+        if c.op == "analyze":
+            if m.occupied or not c.draft or not c.options or not c.id:
+                return "Stop and check analysis inputs"
+            m.analyze(
+                dict(
+                    id=c.id,
+                    draft=c.draft.model_dump(),
+                    options=c.options.model_dump(),
+                    designs=[d.model_dump() for d in c.designs],
+                )
+            )
+            return "Analyzing"
         if c.op == "save_mission":
             if m.running or not c.name.strip() or not c.options:
                 return "Stop and name the mission"
@@ -441,6 +456,7 @@ class Control:
                 return "Stale or unavailable route"
             selection = m.plan["routes"][c.candidate]
             self.flight = Mission(s.scene, m.options)
+            self.flight.ground = m.ground
             self.mission = self.flight.token
             self.flight.generate(s.scene, s.truth.copy(), m.cuts, selection)
             return "Planning"
@@ -458,6 +474,14 @@ class Control:
                 else []
             )
             self.flight = Mission(s.scene, c.options)
+            if (m.options.terrain, m.options.boundary, m.options.restricted) == (
+                c.options.terrain,
+                c.options.boundary,
+                c.options.restricted,
+            ):
+                self.flight.ground = m.ground
+            else:
+                previous = []
             self.mission = self.flight.token
             if c.op == "plan":
                 self.flight.generate(s.scene, s.truth.copy(), previous[-1600:])
@@ -509,6 +533,7 @@ class Control:
         if op in (
             "plan",
             "choose_route",
+            "analyze",
             "execute",
             "mission_pause",
             "mission_resume",
@@ -530,6 +555,7 @@ class Control:
         ):
             self.flight = Mission(s.scene, m.options)
             self.flight.cuts = m.cuts
+            self.flight.ground = m.ground
         if op == "release":
             if self.armed or s.direction:
                 return "Disarm first"
@@ -605,6 +631,8 @@ class Control:
                     if c.save_profile:
                         self.robots[scene.robot.name] = scene.robot
                     self.reset(scene, True)
+                    if c.options:
+                        self.flight = Mission(scene, c.options)
                 finally:
                     self.configuring = False
                 return "Scenario ready"
@@ -794,9 +822,14 @@ async def browser(ws: WebSocket):
                         plan=m.public(),
                         options=m.options.model_dump(),
                         missionNames=list(control.saved),
+                        analysis=m.analysis,
                     )
                     heat = 0
                 if clock() >= heat:
+                    if m.ground and m.plan:
+                        state.update(
+                            depth=m.ground.depth.decode(), cut=m.ground.cut.decode()
+                        )
                     state.update(
                         heat="".join(m.cells), executed=m.trace[-1800:], trip=m.trip
                     )

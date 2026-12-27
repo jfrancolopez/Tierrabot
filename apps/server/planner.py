@@ -10,8 +10,10 @@ import numpy as np
 import shapely as sh
 from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import nearest_points
 
-from .mission_config import Definition
+from .mission_config import Definition, Design, Options
+from .scenario import PlacementDraft, Robot, Scenario
 
 
 def polygon(coords, room):
@@ -26,7 +28,7 @@ def polygon(coords, room):
 class Space:
     """All headings fit at every point in the eroded component, including pivots."""
 
-    def __init__(self, scene, opt, start):
+    def __init__(self, scene, opt, start, place=False):
         self.opt = opt
         self.scene = scene
         self.start = tuple(start[:2])
@@ -46,6 +48,9 @@ class Space:
             )
         blocked = sh.union_all(obstacles)
         self.work = zone.difference(blocked)
+        self.zone = zone
+        self.obstacles = obstacles
+        self.blocked = blocked
         self.radius = (
             max(
                 math.hypot(r.length / 2, r.width / 2),
@@ -65,6 +70,28 @@ class Space:
             blocked.buffer(inflate(self.radius + opt.margin), quad_segs=8)
         )
         parts = [p for p in sh.get_parts(inner) if p.area > 1e-7]
+        self.components = inner
+        if place:
+            c, s = abs(math.cos(start[2])), abs(math.sin(start[2]))
+            dx = (c * r.length + s * r.width) / 2 + scene.margin
+            dy = (s * r.length + c * r.width) / 2 + scene.margin
+            if dx * 2 > scene.width or dy * 2 > scene.height:
+                raise ValueError("No placement with the scenario wall margin")
+            allowed = inner.intersection(
+                box(dx, dy, scene.width - dx, scene.height - dy)
+            )
+            if allowed.is_empty:
+                raise ValueError("No valid pivot location")
+            if not allowed.covers(Point(self.start)):
+                self.start = tuple(
+                    nearest_points(allowed, Point(self.start))[0].coords[0]
+                )
+                if not inner.covers(Point(self.start)):
+                    self.start = tuple(
+                        nearest_points(allowed.buffer(-1e-6), Point(self.start))[
+                            0
+                        ].coords[0]
+                    )
         self.safe = next((p for p in parts if p.covers(Point(self.start))), None)
         if self.safe is None:
             raise ValueError(
@@ -77,7 +104,7 @@ class Space:
             )
         )
         self.station = tuple(opt.station) if opt.station is not None else self.start
-        if not self.safe.covers(Point(self.station)):
+        if not place and not self.safe.covers(Point(self.station)):
             raise ValueError("Station unreachable from start")
         sh.prepare(self.safe)
         self.vertices = [
@@ -132,7 +159,7 @@ class Space:
                     heapq.heappush(todo, (g + d + math.dist(w, b), g + d, w))
         raise ValueError("No verified connector")
 
-    def lanes(self, angle):
+    def lanes(self, angle, shift=0):
         # Rotate a slightly inset polygon so inverse rotation cannot leave the
         # validated component due to floating-point endpoint roundoff.
         rotated = rotate(
@@ -151,6 +178,9 @@ class Space:
 
         lines = []
         for i, h in enumerate(np.linspace(y + 1e-6, v - 1e-6, count)):
+            h += shift * (v - y) / (count - 1)
+            if h >= v:
+                continue
             cut = rotated.intersection(LineString([(x - 1, h), (u + 1, h)]))
             row = sorted(
                 [
@@ -339,6 +369,37 @@ def candidate(space, kind, angle, flip, prior, lanes):
         at = path[-1][1]
     if not segments:
         return None
+    if opt.recovery:
+        # Try inward and outward perimeter directions, perpendicular lanes
+        # and half-pitch offsets. Only pay for edges with new swath.
+        done = sh.union_all(
+            [prior, *[sweep(a, b, opt) for a, b, w, _ in segments if w]]
+        )
+        pool = space.perimeter() + lanes[0] + lanes[1]
+        for j in range(2):
+            pool += space.lanes(opt.angle + j * math.pi / 2, 0.5)
+        if len(pool) > 400:
+            raise ValueError("Simplify zone for recovery")
+        extras = []
+        for a, b in pool + reverse(pool):
+            strip = sweep(a, b, opt)
+            gain = strip.difference(done).area
+            if gain > 0.001:
+                extras.append((gain / math.dist(a, b), a, b, strip))
+        for _, a, b, strip in sorted(extras, key=lambda e: -e[0]):
+            if len(segments) >= 1600:
+                break
+            gain = strip.difference(done).area
+            if gain <= 0.001:
+                continue
+            path = space.chain(at, [(a, b)], segments[-1][3])
+            if len(segments) + len(path) > 1600 or gain < 0.005 * (
+                travel(path) + math.dist(a, b)
+            ):
+                continue
+            segments.extend(path)
+            at = b
+            done = done.union(strip)
     summary, union = metrics(space, segments, prior)
     summary.update(
         strategy=kind,
@@ -353,8 +414,11 @@ def candidate(space, kind, angle, flip, prior, lanes):
 def raster(space, segments, prior, union):
     """Precompute ordered cell crossings so the live control ticker never runs GEOS."""
     scene = space.scene
-    step = max(0.04, scene.width / 140, scene.height / 140)
+    terrain = space.opt.terrain
+    step = terrain.resolution
     cols, rows = math.ceil(scene.width / step), math.ceil(scene.height / step)
+    if cols * rows > 40000:
+        raise ValueError("Terrain exceeds 40,000 cells; increase resolution spacing")
     y, x = np.mgrid[:rows, :cols]
     x, y = (x.ravel() + 0.5) * step, (y.ravel() + 0.5) * step
     cells = np.full(x.shape, "r")
@@ -365,7 +429,27 @@ def raster(space, segments, prior, union):
         (prior, "1"),
     ]:
         cells[sh.contains_xy(shape, x, y)] = code
+    u, v = x / scene.width, y / scene.height
+    z = np.zeros_like(x)
+    if terrain.surface == "slope":
+        z = 2 * u - 1
+    elif terrain.surface in ("hill", "depression"):
+        z = np.exp(-20 * ((u - 0.5) ** 2 + (v - 0.5) ** 2)) * (
+            1 if terrain.surface == "hill" else -1
+        )
+    elif terrain.surface == "uneven":
+        z = np.random.default_rng(scene.seed).uniform(-1, 1, len(x))
+    z *= terrain.relief
+    if terrain.surface == "custom":
+        values = np.asarray(terrain.elevations)
+        h, w = values.shape
+        z = values[
+            np.minimum((v * h).astype(int), h - 1),
+            np.minimum((u * w).astype(int), w - 1),
+        ]
+    z[cells == "r"] = -terrain.target_depth
     hits = []
+    total = 0
     for a, b, work, _ in segments:
         if not work:
             hits.append([])
@@ -377,8 +461,17 @@ def raster(space, segments, prior, union):
         indices = np.where(
             (along >= 0) & (along <= length) & (across <= space.opt.width / 2)
         )[0]
+        total += len(indices)
+        if total > 450000:
+            raise ValueError(
+                "Too many cell crossings; use a coarser grid or fewer passes"
+            )
         hits.append(sorted((float(along[i]), int(i)) for i in indices))
-    return dict(cell=step, cols=cols, base="".join(cells)), hits
+    return (
+        dict(cell=step, cols=cols, base="".join(cells)),
+        hits,
+        dict(elevation=z.tolist(), target=-terrain.target_depth),
+    )
 
 
 def diagram(scene, segments):
@@ -428,7 +521,26 @@ def plan(definition, start=None, cuts=(), selection=None):
         if selected is None:
             raise ValueError("Candidate changed; compare routes again")
     _, segments, union = candidates[selected]
-    grid, hits = raster(space, segments, prior, union)
+    grid, hits, ground = raster(space, segments, prior, union)
+    last = segments[-1][3]
+    earlier = sh.union_all(
+        [prior, *[sweep(a, b, opt) for a, b, w, n in segments if w and n < last]]
+    )
+    gain = union.difference(earlier).area
+    outside = space.work.difference(space.reach)
+    tip = math.hypot(opt.width / 2, opt.offset)
+    separated = outside.intersection(space.components.buffer(tip))
+    rest = outside.difference(separated)
+    walls = rest.difference(space.zone.buffer(-opt.edge))
+    rest = rest.difference(walls)
+    obstacles = rest.intersection(space.blocked.buffer(space.radius + opt.margin))
+    losses = dict(
+        disconnected=separated.area,
+        wall=walls.area,
+        obstacle=obstacles.area,
+        pivot=rest.difference(obstacles).area,
+        missed=space.reach.difference(union).area,
+    )
     # A full bucket returns along the current verified segment to its first
     # endpoint, then along a prevalidated path to the station. Same edges back.
     hauls = [
@@ -439,6 +551,9 @@ def plan(definition, start=None, cuts=(), selection=None):
         selected=selected,
         segments=segments,
         grid=grid,
+        ground=ground,
+        losses=losses,
+        gain=gain,
         hits=hits,
         hauls=hauls,
         area=space.work.area,
@@ -449,6 +564,80 @@ def plan(definition, start=None, cuts=(), selection=None):
     )
 
 
+def placement(scene, opt):
+    space = Space(scene, opt, scene.start, place=True)
+    start = [*space.start, scene.start[2]]
+    Scenario.model_validate(scene.model_dump() | {"start": start})
+    return dict(
+        start=start, radius=space.radius, shift=math.dist(space.start, scene.start[:2])
+    )
+
+
+def compare(scene, opt, design):
+    from .terrain import Ground
+
+    robot = Robot.model_validate(
+        scene.robot.model_dump()
+        | dict(
+            length=design.length,
+            width=design.width,
+            conveyor=design.conveyor,
+            track=min(scene.robot.track, design.width),
+        )
+    )
+    draft = scene.model_copy(update={"robot": robot})
+    settings = opt.model_copy(update=dict(width=design.conveyor))
+    start = placement(draft, settings)["start"]
+    model = Scenario.model_validate(draft.model_dump() | dict(start=start))
+    result = plan(Definition(scene=model, options=settings))
+    space = Space(model, settings, start)
+    ground = Ground(result["ground"], result["grid"])
+    route = result["routes"][0]
+    for edge, hits in zip(result["segments"], result["hits"]):
+        for _, i in hits:
+            ground.remove(i, edge[3], settings)
+    gaps = []
+    for i, a in enumerate(space.obstacles):
+        for b in [space.zone.boundary, *space.obstacles[:i]]:
+            p, q = nearest_points(a, b)
+            gap = p.distance(q)
+            if gap and space.safe.intersects(LineString([p, q])):
+                gaps.append(gap)
+    litres = ground.removed * 1000 * opt.efficiency * opt.expansion
+    return dict(
+        name=design.name,
+        total=route["percent"],
+        reachable=100 * route["covered"] / result["reachable"],
+        area=result["area"],
+        reachArea=result["reachable"],
+        inaccessible=result["area"] - result["reachable"],
+        distance=route["distance"],
+        turns=route["turns"],
+        empty=route["empty"],
+        seconds=route["duration"],
+        working=route["distance"] - route["empty"],
+        trips=math.ceil(litres / (opt.gallons * 3.785411784 * opt.fill)),
+        turnSpace=2 * space.radius,
+        passage=min(gaps, default=min(scene.width, scene.height)),
+        remaining=ground.stats()["remaining"],
+    )
+
+
+def analyze(request):
+    scene = PlacementDraft.model_validate(request["draft"])
+    opt = Options.model_validate(request["options"])
+    if not request["designs"]:
+        return placement(scene, opt)
+    rows = []
+    for item in request["designs"]:
+        design = Design.model_validate(item)
+        try:
+            rows.append(compare(scene, opt, design))
+        except (ValueError, sh.GEOSException) as exc:
+            rows.append(dict(name=design.name, error=str(exc)[:150]))
+    return dict(rows=rows)
+
+
 if __name__ == "__main__":
     import resource
 
@@ -456,11 +645,15 @@ if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_CPU, (18, 18))
     try:
         request = json.load(sys.stdin)
-        result = plan(
-            Definition.model_validate(request["definition"]),
-            request["start"],
-            request["cuts"],
-            request.get("selection"),
+        result = (
+            analyze(request)
+            if "draft" in request
+            else plan(
+                Definition.model_validate(request["definition"]),
+                request["start"],
+                request["cuts"],
+                request.get("selection"),
+            )
         )
         json.dump(result, sys.stdout, allow_nan=False, separators=(",", ":"))
     except (ValueError, sh.GEOSException, MemoryError) as exc:

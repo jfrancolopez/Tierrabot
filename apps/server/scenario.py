@@ -88,7 +88,7 @@ class Shape(Strict):
         ) / 2
 
 
-class Scenario(Strict):
+class PlacementDraft(Strict):
     name: Name = "Demo"
     width: Length = 5
     height: Length = 6.6
@@ -110,8 +110,6 @@ class Scenario(Strict):
             u, v = o.half
             if not (u <= o.x <= self.width - u and v <= o.y <= self.height - v):
                 raise ValueError("Object outside room")
-        if not self.clear(self.start, self.margin):
-            raise ValueError("Start intersects wall, margin or object")
         return self
 
     def clear(self, p, margin=0):
@@ -170,3 +168,11 @@ class Scenario(Strict):
                 if low <= high:
                     best = low
         return best
+
+
+class Scenario(PlacementDraft):
+    @model_validator(mode="after")
+    def validate_start(self):
+        if not self.clear(self.start, self.margin):
+            raise ValueError("Start intersects wall, margin or object")
+        return self
