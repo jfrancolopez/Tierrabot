@@ -1,5 +1,13 @@
 # Progress
 
+## M2.8.1 · installation retry
+
+Administrator report: VM 120 snapshot `pre-tierrabot-m28` exists. On Docker 29.10.2/containerd the M2.8 attempt passed 131 tests in 179.71 s, then compared a manifest ID to a configuration digest and stopped before account creation. Preview stopped, no deployment initialized. Preserve both interrupted artifacts. [Retry, diagnostics and recovery](deployment/06-debian-release.md).
+
+Local validation: Buildx 0.39.1 returned the real 2,410-byte M2.7 GHCR manifest at the unchanged digest. The verified descriptor names the pinned 8,053-byte configuration. Native build and all 131 application tests passed in 172.33 s with both engines required. Fourteen host tests passed using simulated Docker, real SQLite and the public raw manifest fixture. Covered classic and containerd IDs, rejection before test build, source staging, failed upgrade recovery and offline rollback. Production Compose policy rejected 12 unsafe changes. Diagnostic build passed without upload. Local Docker targets denied socket access. Hosted Check now includes both store fixtures; no push or new hosted run.
+
+Next: administrator preflight and retry, actual runtime identity, observer login, persistence, restart, reboot and isolated backup/restore validation. Keep simulation loopback-only. No changes to staging artifacts, network or hardware.
+
 ## M2.8 · local preparation
 
 Hosted Check and Publish passed for M2.7, including Docker tests, integration, diagnostic build and SHA publication. Anonymous registry verification matched the SHA tag, main and digest manifest; hashed the configuration blob, checked size, Linux amd64, revision, version environment and Uvicorn command. [Immutable identities](../deploy/m27.pin). No local image pull or runtime verification.

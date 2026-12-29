@@ -19,6 +19,8 @@ Record revision, image identity and the printed unique `backups/manual-…/simul
 
 For the first install with no previous service, release control, confirm idle and `sudo docker compose down`. Keep all data, configuration, backups and cached images. Stop Caddy too if enabled. For a database rollback select a known matching snapshot and cached image ID from above. Isolate access, disable the timer if installed and confirm its job is inactive. Check `/health`: require idle true and maintenance, armed, moving and actuation false. Unknown status requires manual investigation. Stop on errors. Never restore a database over a running server.
 
+The following database-only restore assumes the matching release record and `server.env` are already installed. For a previous pinned release use the [offline rollback command](06-debian-release.md#future-compatible-image-update-or-rollback) instead. Preserve the immutable reference: retagging a digest would break the pinned updater. Compare local IDs within the same store.
+
 ```bash
 (
   set -euo pipefail
@@ -28,7 +30,11 @@ For the first install with no previous service, release control, confirm idle an
   snap=/srv/tierrabot/backups/$name/simulation.db
   read -rp 'Matching cached image ID (sha256:...): ' image
   [[ $image =~ ^sha256:[a-f0-9]{64}$ ]]
-  sudo docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+  test "$(sudo tail -1 /srv/tierrabot/config/release)" = "$image"
+  rev=$(sudo head -1 /srv/tierrabot/config/release)
+  sudo python3 deploy/postcheck.py "$rev"
+  ref=$(sudo sed -n 's/^TIERRA_IMAGE=//p' /srv/tierrabot/config/server.env)
+  test "$(sudo docker image inspect -f '{{.Id}}' "$ref")" = "$image"
   [[ $(sudo sqlite3 -readonly "$snap" 'pragma integrity_check;') == ok ]]
   read -rp 'Verified revision, isolation, inactive timer and idle state? Type restore: ' ok
   [[ $ok == restore ]]
@@ -39,10 +45,9 @@ For the first install with no previous service, release control, confirm idle an
     if test -f "$f"; then mv "$f" "$1/"; fi
   done' _ "$old"
   sudo install -m600 -o tierra-server -g tierra-server "$snap" /srv/tierrabot/data/simulation.db
-  sudo docker image tag "$image" "tierrabot-prod:restore-${image#sha256:}"
-  sudo sed -i "s/^TIERRA_IMAGE=.*/TIERRA_IMAGE=tierrabot-prod:restore-${image#sha256:}/" /srv/tierrabot/config/server.env
   sudo docker compose up -d --no-build --pull never --wait
   test "$(sudo docker inspect -f '{{.Image}}' "$(sudo docker compose ps -q server)")" = "$image"
+  sudo python3 deploy/postcheck.py "$rev"
   curl -fsS http://127.0.0.1:8000/health
 )
 ```

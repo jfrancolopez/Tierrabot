@@ -1,5 +1,7 @@
 # Decisions
 
+- M2.8.1: verify each new manifest by SHA-256 before reading its configuration descriptor. A classic Docker ID must equal the pinned configuration; a manifest-based ID must match the pinned single manifest and Docker descriptor. Preserve the three-line release record and compare container `.Image` to its saved local ID. Existing releases and offline rollback use already admitted identities. New pinned upgrades require both reviewed digests. No store conversion, mutable fallback or M2.7 pin change.
+
 - M2.8 preparation: distinguish the reviewed host snapshot from the published application. Pin the application Git revision, GHCR manifest digest and image configuration digest together. Reject application or test drift in the snapshot. Keep the Docker test build in both install paths. A pinned Debian site accepts only explicitly reviewed digests for updates; keep the timer disabled. The release record's archive checksum identifies the installed host tools across compatible image changes.
 
 - M2.7 uses a live-only home-screen launch with local icons and no service worker. Only interface choices persist. Visibility loss closes the session; a fresh connection starts as an observer. Screen wake is a convenience. The four-way stick applies sensitivity once at engagement and never exceeds the selected cap. Changes of direction require a fresh touch. Synthetic range freshness refers to the last simulator sample, independent of connection health.

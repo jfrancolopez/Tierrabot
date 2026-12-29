@@ -1,5 +1,7 @@
 # Roadmap • gates in order
 
+M2.8.1: [retry the interrupted first installation](deployment/06-debian-release.md) with the corrected host snapshot. Keep the M2.7 application pin and previous artifacts. Verify runtime, restart, backup, offline restore and reboot before LAN approval.
+
 M2.8: [Debian rehearsal and operator review](deployment/06-debian-release.md). M2.7 [mobile controller, Studio guide and QA](m27.md) passed hosted Check and Publish in run 52150487464. The GHCR pin was verified remotely. Next: administrator inventory, isolated Docker rehearsal, independent iPhone, laptop and private network acceptance.
 
 M2.6: [automated QA and synthetic excavation](m26.md). Remaining gates: private operator evaluation, real vehicle geometry and independent elevation surveys. Validate actual soil removal, clearance and structural safety separately before considering any powered experiment.

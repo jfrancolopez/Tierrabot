@@ -44,8 +44,8 @@ Dedicated Debian VM: [first installation and SSH access](docs/deployment/02-linu
 |`make bench`|Native Linux PTY → agent → simulated bench dashboard, no hardware.|
 |`make test`|Native tests including browsers. Report any missing WebKit libraries.|
 |`TIERRA_QA=1 REQUIRE_WEBKIT=1 make test`|Native suite and local `.local/m27/report.html` with synthetic screenshots.|
-|`python3 -m unittest deploy.test_update`|Isolated update, deferral, rollback and loopback registry tests.|
-|`python3 deploy/verify_image.py FULL_COMMIT sha256:MANIFEST_DIGEST`|[Inspect an already staged GHCR image](docs/deployment/05-pinned-image.md).|
+|`python3 -m unittest deploy.test_update deploy.test_identity`|Isolated image identity, installation, deferral, rollback and registry tests.|
+|`python3 deploy/verify_image.py FULL_COMMIT sha256:MANIFEST_DIGEST --config sha256:CONFIG_DIGEST`|[Check a staged GHCR image against the registry](docs/deployment/06-debian-release.md).|
 |`.venv/bin/python -m tests.soak`|Bounded local simulator STOP and planning measurements.|
 |`make firmware`|PlatformIO 6.2.0 diagnostic Uno compile only.|
 |`make docker-build`|Build the server image only.|
