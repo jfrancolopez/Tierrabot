@@ -28,6 +28,12 @@ image=state.read_text()
 ref=lambda c:'sha256:'+c*64
 prod=Path('config/release').exists()
 repo="ghcr.io/jfrancolopez/tierrabot" if prod else "test"
+candidate=Path('next.digest').read_text() if prod else ref('b')
+containerd=Path('containerd').exists()
+def registry_ref(c):
+    return repo+'@'+(candidate if c=='b' else ref('d' if prod else c))
+def local(c):
+    return registry_ref(c).split('@')[1] if containerd else ref(c)
 if sys.argv[0].endswith("curl"):
     active=case in ['lease','armed','manual','active','paused','connected','disconnect'] or (case=='race' and lock)
     if case=='disconnect': Path('case').write_text('idle')
@@ -35,23 +41,31 @@ if sys.argv[0].endswith("curl"):
 elif args[:2]==['compose','config']:
     print(json.dumps(dict(services=dict(server=dict(ports=[dict(published=8000)],volumes=[dict(source=str(Path('data').resolve()))])))))
 elif args[:2]==['compose','ps']: print('changed' if lock and case=='restart' else 'cid')
-elif args[0]=='inspect': print((repo+'@'+ref(image) if prod else 'test:baseline') if 'Config.Image' in args[2] else ref(image))
+elif args[0]=='inspect': print((registry_ref(image) if prod else 'test:baseline') if 'Config.Image' in args[2] else local(image))
 elif args[0]=='pull' and prod:
-    assert args[1:]==['--platform','linux/amd64',repo+'@'+ref('b')]
+    assert not Path('offline').exists()
+    assert args[1:]==['--platform','linux/amd64',registry_ref('b')]
+elif args[0]=='buildx' and prod:
+    assert args[1:]==['imagetools','inspect','--raw',registry_ref('b')]
+    assert not Path('offline').exists()
+    sys.stdout.buffer.write(Path('manifest').read_bytes())
 elif args[:2]==['image','inspect']:
-    c='b' if args[-1]=='test:main' or args[-1].endswith('b'*64) else 'a'
+    c='b' if args[-1]=='test:main' or args[-1].endswith(candidate) else 'a'
     if len(args)==3 and prod:
         config=dict(Labels={'org.opencontainers.image.revision':c*40},Env=['TIERRA_VERSION='+c*40],
             WorkingDir='/app',Cmd='python -m uvicorn apps.server.main:app --host 0.0.0.0 --port 8000 --ws-max-size 32768'.split())
-        print(json.dumps([dict(Id=ref(c),Os='linux',Architecture='amd64',Config=config,RepoDigests=[repo+'@'+ref(c)])]))
+        info=dict(Id=local(c),Os='linux',Architecture='amd64',Config=config,RepoDigests=[registry_ref(c)])
+        if containerd:
+            info['Descriptor']=dict(digest=local(c),size=2410,mediaType='application/vnd.docker.distribution.manifest.v2+json')
+        print(json.dumps([info]))
     elif 'RepoDigests' in str(args):
-        if case!='missing':print(repo+'@'+ref(c))
-    else:print(ref(c))
+        if case!='missing':print(registry_ref(c))
+    else:print(local(c))
 elif args[:2]==['compose','down']:assert lock
 elif args[:2]==['compose','up']:
     import os
     assert lock
-    c=os.environ['TIERRA_IMAGE'][-1]
+    c='b' if os.environ['TIERRA_IMAGE']==registry_ref('b') else 'a'
     state.write_text(c)
     if case=='failure' and c=='b':
         Path('data/simulation.db').write_text('corrupt')
@@ -138,7 +152,8 @@ class Update(unittest.TestCase):
             Config=config,
             RepoDigests=[ref],
         )
-        self.assertEqual(verify(image, rev, digest), image["Id"])
+        saved = image["Id"]
+        self.assertEqual(verify(image, rev, digest, recorded=saved), saved)
         for patch in [
             dict(Architecture="arm64"),
             dict(RepoDigests=[]),
@@ -154,12 +169,12 @@ class Update(unittest.TestCase):
             ),
         ]:
             with self.assertRaises(ValueError):
-                verify(image | patch, rev, digest)
+                verify(image | patch, rev, digest, recorded=saved)
         for bad in ["main", digest[:-1], digest + "0", "latest", ref]:
             with self.assertRaises(ValueError):
                 reference(rev, bad)
         with self.assertRaises(ValueError):
-            verify(image, "d" * 40, digest)
+            verify(image, "d" * 40, digest, recorded=saved)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -267,6 +282,14 @@ class Update(unittest.TestCase):
             db.execute("select * from original")
 
     def test_snapshot_update(self):
+        self.snapshot_update(False)
+
+    def test_snapshot_containerd(self):
+        self.snapshot_update(True)
+
+    def snapshot_update(self, containerd):
+        if containerd:
+            (self.root / "containerd").touch()
         # Relocate absolute paths and the uid check in a disposable script copy.
         script = self.root / "update.sh"
         script.write_text(
@@ -287,12 +310,27 @@ class Update(unittest.TestCase):
         envfile = cfg / "server.env"
         (self.root / ".env").symlink_to(envfile)
         record = cfg / "release"
+        raw = (
+            SCRIPT.with_name("m27.manifest.json")
+            .read_bytes()
+            .replace(
+                SCRIPT.with_name("m27.pin").read_bytes().split()[2],
+                b"sha256:" + b"b" * 64,
+            )
+        )
+        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        (self.root / "manifest").write_bytes(raw)
+        (self.root / "next.digest").write_text(digest)
+
+        def pin(c):
+            return digest if c == "b" else "sha256:" + "d" * 64
 
         def settings(c):
-            return f"VERSION={c * 40}\nTIERRA_IMAGE={reference(c * 40, 'sha256:' + c * 64)}\n"
+            return f"VERSION={c * 40}\nTIERRA_IMAGE={reference(c * 40, pin(c))}\n"
 
         def release(c):
-            return f"{c * 40}\n{'c' * 64}\nsha256:{c * 64}\n"
+            local = pin(c) if containerd else "sha256:" + c * 64
+            return f"{c * 40}\n{'c' * 64}\n{local}\n"
 
         envfile.write_text(settings("a"))
         record.write_text(release("a"))
@@ -310,14 +348,16 @@ class Update(unittest.TestCase):
             self.assertEqual(result.returncode, code, result.stderr)
             self.assertFalse(self.lock.exists())
 
-        candidate = ("pinned", "b" * 40, "sha256:" + "b" * 64)
+        candidate = ("pinned", "b" * 40, digest, "sha256:" + "b" * 64)
         run("idle", 1, "pinned", "b" * 40, "main")
         run("lease", 75, *candidate)
+        run("idle", 1, *candidate[:-1], "sha256:" + "c" * 64)
         run("failure", 1, *candidate)
         self.assertEqual(record.read_text(), release("a"))
         run("idle", 0, *candidate)
         self.assertEqual(record.read_text(), release("b"))
         self.assertEqual(envfile.read_text(), settings("b"))
+        (self.root / "offline").touch()
         snap = self.root / "backups/previous.db"
         raw = snap.read_bytes()
         snap.write_bytes(b"unexpected")

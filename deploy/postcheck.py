@@ -6,6 +6,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from verify_image import runtime
+
 
 def require(condition, message):
     if not condition:
@@ -22,11 +24,12 @@ require(sys.argv[1:] == [rev], "Unexpected release")
 cid = docker("compose", "ps", "-q", "server")
 (info,) = json.loads(docker("inspect", cid))
 host = info["HostConfig"]
-require(
-    info["Image"] == image
-    and info["Config"]["Labels"]["org.opencontainers.image.revision"] == rev,
-    "Image mismatch",
-)
+(ref,) = [
+    line.removeprefix("TIERRA_IMAGE=")
+    for line in (state / "config/server.env").read_text().splitlines()
+    if line.startswith("TIERRA_IMAGE=")
+]
+runtime(info, rev, image, ref)
 require(info["State"]["Health"]["Status"] == "healthy", "Not healthy")
 require(
     info["NetworkSettings"]["Ports"]

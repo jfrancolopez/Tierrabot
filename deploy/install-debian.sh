@@ -27,15 +27,24 @@ docker version --format 'Engine {{.Server.Version}}'
 docker compose version
 docker buildx version
 systemctl is-enabled --quiet docker || fail "check Docker boot policy"
-listeners=$(ss -H -ltn 'sport = :8000')
-[[ -z $listeners ]] || fail "port 8000 occupied"
-existing=$(docker ps -aq --filter label=com.docker.compose.project=tierrabot-prod)
-[[ -z $existing ]] || fail "production containers already exist"
+available() {
+    local listeners existing
+    listeners=$(ss -H -ltn '( sport = :8000 or sport = :18000 )')
+    [[ -z $listeners ]] || fail "production or preview port occupied"
+    existing=$(docker ps -aq)
+    [[ -z $existing ]] || fail "containers exist on dedicated VM; preserve and review"
+    for db in passwd group; do
+        if getent "$db" tierra-server >/dev/null; then
+            fail "review existing service $db entry"
+        else
+            [[ $? == 2 ]] || fail "cannot check service $db entry"
+        fi
+    done
+}
+available
 for unit in tierra-update.service tierra-update.timer; do
     if systemctl is-active --quiet "$unit" || systemctl is-enabled --quiet "$unit"; then fail "disable updater before installation"; fi
 done
-getent passwd tierra-server >/dev/null && fail "review existing service account"
-getent group tierra-server >/dev/null && fail "review existing service group"
 empty_site() {
   local d entries
   for d in "$app" "$state" "$state"/{data,backups,config,secrets}; do
@@ -69,20 +78,23 @@ if [[ $method == pinned ]]; then
     [[ $rev =~ ^[0-9a-f]{40}$ && $digest =~ ^sha256:[0-9a-f]{64}$ && $expected =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid release pin"
     image=ghcr.io/jfrancolopez/tierrabot@$digest
     docker pull --platform linux/amd64 "$image"
-    python3 deploy/verify_image.py "$rev" "$digest"
+    verified=$(python3 deploy/verify_image.py "$rev" "$digest" --config "$expected")
+    echo "Verified manifest $digest, configuration $expected, local ID $verified"
 else
     image=tierrabot-prod:$rev
     tags=$(docker image ls -q "$image")
     [[ -z $tags ]] || fail "image tag already present; review existing release"
 fi
-docker build --target tests -t "tierrabot-prod-tests:$rev" .
-docker run --rm --network none --shm-size=512m "tierrabot-prod-tests:$rev"
+docker build --target tests -t "tierrabot-prod-tests:$snapshot" .
+docker run --rm --network none --shm-size=512m "tierrabot-prod-tests:$snapshot"
 if [[ $method == source ]]; then
     docker build --target server --build-arg VERSION="$rev" -t "$image" .
 fi
 image_id=$(docker image inspect --format '{{.Id}}' "$image")
-[[ $method == source || $image_id == "$expected" ]] || fail "image configuration digest mismatch"
+[[ $image_id =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid local image ID"
+[[ $method == source || $image_id == "$verified" ]] || fail "local image changed during tests"
 
+available
 empty_site
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tierra-server
 uid=$(id -u tierra-server)
@@ -141,6 +153,7 @@ PY
 }
 docker compose up -d --no-build --pull never --wait --wait-timeout 90
 verify
+python3 deploy/postcheck.py "$rev"
 keys=$(sha256sum "$state/data/operator" "$state/data/robot")
 python3 deploy/backup.py
 docker compose restart server

@@ -16,9 +16,9 @@ if [[ $(pwd -P) == /opt/tierrabot ]]; then
   export DOCKER_HOST=unix:///var/run/docker.sock
   unset DOCKER_CONTEXT TIERRA_IMAGE
   case ${1:-} in
-    pinned) [[ $# == 3 && $2 =~ ^[0-9a-f]{40}$ && $3 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1;;
+    pinned) [[ $# == 4 && $2 =~ ^[0-9a-f]{40}$ && $3 =~ ^sha256:[0-9a-f]{64}$ && $4 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1;;
     rollback) [[ $# == 1 ]] || exit 1;;
-    *) echo "Use pinned FULL_COMMIT sha256:MANIFEST or rollback" >&2; exit 1;;
+    *) echo "Use pinned FULL_COMMIT sha256:MANIFEST sha256:CONFIG or rollback" >&2; exit 1;;
   esac
 elif [[ ${1:-} == pinned ]]; then
   exit 1
@@ -49,6 +49,7 @@ start() {
   running=$(docker compose ps -q server) || return 1
   [[ -n $running && $(docker inspect -f '{{.Image}}' "$running") == "$id" ]] || return 1
   if $production; then
+    [[ $(docker inspect -f '{{.Config.Image}}' "$running") == "$1" ]] || return 1
     local want=$revision
     if [[ $1 != "$candidate" ]]; then want=${installed[0]}; fi
     curl --noproxy '*' -fsS --max-time 3 "http://127.0.0.1:$port/health" |
@@ -97,7 +98,7 @@ if $production; then
   python3 deploy/postcheck.py "${installed[0]}"
   running=$(docker inspect -f '{{.Config.Image}}' "$cid")
   [[ $running == "$repo"@sha256:* ]] || exit 1
-  python3 deploy/verify_image.py "${installed[0]}" "${running#*@}"
+  python3 deploy/verify_image.py "${installed[0]}" "${running#*@}" --recorded-id "${installed[2]}"
   grep -qxF "TIERRA_IMAGE=$running" "$envfile"
   grep -qxF "VERSION=${installed[0]}" "$envfile"
   if [[ $1 == rollback ]]; then
@@ -105,7 +106,7 @@ if $production; then
     candidate=$(cat backups/previous.digest)
     revision=$(head -1 backups/previous.release)
     [[ $candidate == "$repo"@sha256:* && $candidate != "$running" ]] || exit 1
-    python3 deploy/verify_image.py "$revision" "${candidate#*@}"
+    python3 deploy/verify_image.py "$revision" "${candidate#*@}" --recorded-id "$(tail -1 backups/previous.release)"
     [[ $(docker image inspect -f '{{.Id}}' "$candidate") == "$(tail -1 backups/previous.release)" ]] || exit 1
   else
     revision=$2
@@ -117,7 +118,7 @@ if [[ ${1:-} != rollback ]]; then
   if $production; then
     next=$candidate
     docker pull --platform linux/amd64 "$next"
-    python3 deploy/verify_image.py "$revision" "$3"
+    verified=$(python3 deploy/verify_image.py "$revision" "$3" --config "$4")
   else
     if [[ ${1:-} != offline ]]; then docker pull "$repo:main"; fi
     stage=candidate-repository-digest
@@ -126,6 +127,7 @@ if [[ ${1:-} != rollback ]]; then
   stage=running-image
   current=$(docker inspect -f '{{.Image}}' "$cid")
   target=$(docker image inspect -f '{{.Id}}' "$next")
+  if $production; then [[ $target == "$verified" ]] || exit 1; fi
   [[ $current =~ ^sha256:[0-9a-f]{64}$ && $target =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
   [[ $target != "$current" ]] || exit 0
   stage=previous-repository-digest

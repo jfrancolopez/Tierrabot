@@ -21,8 +21,8 @@ case ${1:-} in
         else echo 'Contents require administrator inspection'; fi
     done
     df -h /opt /srv
-    listeners=$(ss -Hltn 'sport = :8000')
-    [[ -z $listeners ]] || fail 'Port 8000 occupied'
+    listeners=$(ss -Hltn '( sport = :8000 or sport = :18000 )')
+    [[ -z $listeners ]] || fail 'Production or preview port occupied'
     if [[ ! -w /var/run/docker.sock ]]; then echo "Administrator Docker inspection required"; fi
     exit 0;;
   dry-run|dry-run-pinned) [[ $# == 2 ]] || fail "Expected full snapshot revision";;
@@ -50,7 +50,7 @@ if [[ $1 == *-pinned ]]; then
     git diff --quiet "$version" "$rev" -- apps protocol requirements.txt Dockerfile .dockerignore compose.yaml tests robot docs/hardware ||
         fail "Snapshot differs from the published application or its test inputs"
     image=ghcr.io/jfrancolopez/tierrabot@$digest
-    echo "Published revision: $version; expected image ID: $config"
+    echo "Published revision: $version; pinned configuration digest: $config"
 fi
 archive(){ git archive --format=tar "$rev"; }
 sha=$(archive | sha256sum | cut -d' ' -f1)
